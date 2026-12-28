@@ -24,13 +24,16 @@
   import SimulatorCoursePreview from '../../../courses/SimulatorCoursePreview.svelte';
   import type { CountedDebuff } from '../../../setup/hp/hp-debuffs';
   import type { HpPlan, PlanMarker } from '../../../setup/hp/hp-plan';
+  import type { ForcedModes } from '../../../requests/stamina-request';
   import type { StaminaResult } from '../../../simulator-repository';
   import type { SimulatorUma } from '../../../simulator-uma';
   import HpChart from '@/components/charts/hp/HpChart.svelte';
   import type { HpChartView } from '@/components/charts/hp/hp-chart';
   import HpBill from './HpBill.svelte';
   import HpFinishHistogram from './HpFinishHistogram.svelte';
+  import HpForcedModes from './HpForcedModes.svelte';
   import HpIncludedTriggers from './HpIncludedTriggers.svelte';
+  import { decidingMode } from './hp-forced';
   import { hpLedger } from './hp-ledger';
   import { hpPhaseBudget, hpSpread, hpVerdict, type HpRunner } from './hp-needed';
   import { signed, whole } from './hp-result';
@@ -55,7 +58,10 @@
     debuffs = [],
     course,
     conditions,
-    distance
+    distance,
+    forced,
+    leads,
+    onforce
   }: {
     result?: StaminaResult;
     raw?: string;
@@ -76,6 +82,11 @@
     /** The ground, weather and season the result ran in, as the simulator numbers them. */
     conditions?: Pick<HpRaceFacts, 'ground' | 'weather' | 'season'>;
     distance?: number;
+    /** What has to happen to her in every race, or in none. */
+    forced: ForcedModes;
+    /** Whether she runs in front, where a position fight can happen. */
+    leads: boolean;
+    onforce: (forced: ForcedModes) => void;
   } = $props();
 
   let rawOpen = $state(false);
@@ -117,6 +128,7 @@
     result && runnerWithDistance ? spurtTargets(result, runnerWithDistance) : []
   );
   const deathImpact = $derived(spread?.deathImpact);
+  const deciding = $derived(decidingMode(result));
   const reducedSpeed = $derived(
     spread?.spurtSpeed !== undefined &&
       spread.fullSpurtSpeed !== undefined &&
@@ -241,7 +253,8 @@
           one has eight new rivals with her stats and random skills that work here, in running styles
           as common as in Champions Meetings. Pace up, pace down, rushing, position fights and duels come
           from those races. A full spurt is one at top speed from the first check to the finish. Death
-          impact is measured against the same race with HP to spare.
+          impact is measured against the same race with HP to spare. Random leaves position fights and
+          rushing to the race, Never and Always settle them for all races.
         </p>
       </InspectPopover>
       {#if dirty && onrecalculate && !error}
@@ -256,6 +269,13 @@
       {:else if pending && result && !error}
         <span class="updating">Updating…</span>
       {/if}
+    </div>
+    <div class="top-modes">
+      <HpForcedModes
+        {forced}
+        {leads}
+        onchange={onforce}
+      />
     </div>
     {#if result && raw}
       <Button
@@ -335,7 +355,9 @@
           </div>
         {/if}
         <span class="kpi-sub">
-          {#if spread.races === 1}
+          {#if deciding}
+            {deciding}
+          {:else if spread.races === 1}
             {spread.full ? 'Full speed' : spread.reduced ? 'Reduced spurt' : 'No spurt'}
           {:else}
             {[

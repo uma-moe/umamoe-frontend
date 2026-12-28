@@ -1772,6 +1772,7 @@ test('HP calculator races her many times and answers with how often she spurts a
       end_distance_m?: number;
     }[];
     extra_skills: { count: number; stretch: string; target_speed_add_mps: number }[];
+    forced_modes?: { rushed?: boolean };
   };
 
   let sent: Sent | undefined,
@@ -2014,6 +2015,13 @@ test('HP calculator races her many times and answers with how often she spurts a
   const targets = result.getByRole('region', { name: 'Full spurt targets', exact: true });
   await expect(targets.getByRole('row', { name: /^80%/ })).toContainText('+20 HP (1 white)');
   await expect(targets.getByRole('row', { name: /^99%/ })).toContainText('+100 HP (1 gold)');
+  // Rushed can happen in every race or in none, and only a runner in front can get into a position fight.
+  const rushed = result.getByRole('radiogroup', { name: 'Rushed', exact: true });
+  await rushed.getByRole('radio', { name: 'Always', exact: true }).click();
+  await expect.poll(() => sent?.forced_modes).toEqual({ rushed: true });
+  await rushed.getByRole('radio', { name: 'Random', exact: true }).click();
+  await expect.poll(() => sent?.forced_modes).toBeUndefined();
+  await expect(result.getByRole('radiogroup', { name: 'Position fight' })).toHaveCount(1);
   // Counts can be typed, Clear takes every count back to none, and Undo brings them back.
   const white = page.getByRole('spinbutton', { name: 'White recovery skills', exact: true });
   await white.fill('3');
