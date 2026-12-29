@@ -648,7 +648,8 @@ export const tourSteps: TourStep[] = [
     anchorId: 'rankings-page',
     route: '/rankings',
     title: 'Trainer Rankings',
-    content: 'Rankings compares trainers by monthly fans, all-time totals, and recent gains.',
+    content:
+      'Rankings compares trainers by monthly fans, all-time totals, recent gains, and their highest rated umas.',
     placement: { xPosition: 'after', yPosition: 'below' },
     asyncStepTimeout: 5000,
     selector: '[data-route-id="rankings"] .page-heading > div'
@@ -657,7 +658,8 @@ export const tourSteps: TourStep[] = [
     stepId: 'rankings-tabs',
     anchorId: 'rankings-tabs',
     title: 'Ranking Views',
-    content: 'Switch between monthly rankings, all-time totals, and gain-focused leaderboards.',
+    content:
+      'Switch between monthly rankings, all-time totals, gain-focused leaderboards, and uma ratings.',
     placement: { xPosition: 'after', yPosition: 'below' },
     asyncStepTimeout: 5000,
     isOptional: true,
@@ -679,7 +681,7 @@ export const tourSteps: TourStep[] = [
     anchorId: 'rankings-time-controls',
     title: 'Month and Sort Controls',
     content:
-      'These controls change with the active tab. Monthly rankings use month selection, while gains views can focus on different movement windows.',
+      'These controls change with the active tab. Monthly rankings use month selection, gains views can focus on different movement windows, and uma ratings can show a single uma.',
     placement: { xPosition: 'after', yPosition: 'below' },
     asyncStepTimeout: 5000,
     isOptional: true,

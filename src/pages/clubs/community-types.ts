@@ -31,22 +31,30 @@ export interface ClubQuery {
   sortOrder: 'asc' | 'desc';
 }
 
-export type RankingTab = 'monthly' | 'alltime' | 'gains';
+export type RankingTab = 'monthly' | 'alltime' | 'gains' | 'umas';
 
 export interface TrainerRanking {
   viewerId: number;
   name: string;
   circleId?: number;
   circleName?: string;
+  /** Outfit of the rated uma, only on the uma rating boards. */
+  cardId?: number;
   rank: number;
   stats: Array<{
     label: string;
+    mobileLabel?: string;
     value: string;
     mobileValue?: string;
     mobileHidden?: boolean;
     emphasized?: boolean;
     positive?: boolean;
+    rankScore?: number;
   }>;
+  /** False when the trainer hides her details or they could not be read. */
+  hasUmaDetails?: boolean;
+  /** Her learned skills as skill id * 10 + level. */
+  skills?: number[];
 }
 
 export interface RankingQuery {
@@ -57,6 +65,8 @@ export interface RankingQuery {
   month?: number;
   year?: number;
   sortBy?: string;
+  /** Uma rating board of one outfit. Without it, each trainer's best uma. */
+  cardId?: number;
 }
 
 /** Keep the detail record in its public wire shape so JSON exports are lossless. */

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './fixtures/test';
 
-import { mockCommunity } from './fixtures/api';
+import { mockCharacterCatalog, mockCommunity } from './fixtures/api';
 
 async function chooseSelect(page: Page, id: string, option: string): Promise<void> {
   await page.locator(id).click();
@@ -97,6 +97,151 @@ test('Rankings Clear removes the query and resets pagination without changing th
     'aria-selected',
     'true'
   );
+});
+
+const rankedUma = {
+  card_id: 100101,
+  rank_score: 21450,
+  trained_chara_id: 314,
+  scenario_id: 5,
+  create_time: '2026-12-01 18:30:05',
+  speed: 1601,
+  stamina: 800,
+  power: 1000,
+  guts: 420,
+  wiz: 1100,
+  fans: 512345,
+  rarity: 3,
+  talent_level: 4,
+  running_style: 2,
+  nickname_id: 85,
+  wins: 2,
+  proper_distance_short: 1,
+  proper_distance_mile: 7,
+  proper_distance_middle: 8,
+  proper_distance_long: 7,
+  proper_running_style_nige: 2,
+  proper_running_style_senko: 7,
+  proper_running_style_sashi: 6,
+  proper_running_style_oikomi: 1,
+  proper_ground_turf: 7,
+  proper_ground_dirt: 1,
+  skill_array: [
+    { skill_id: 100011, level: 5 },
+    { skill_id: 200332, level: 1 },
+    { skill_id: 201352, level: 1 }
+  ],
+  support_card_list: [
+    { position: 1, support_card_id: 30028, limit_break_count: 4 },
+    { position: 2, support_card_id: 30029, limit_break_count: 3 },
+    { position: 3, support_card_id: 30030, limit_break_count: 2 },
+    { position: 4, support_card_id: 30031, limit_break_count: 4 },
+    { position: 5, support_card_id: 30032, limit_break_count: 3 },
+    { position: 6, support_card_id: 30033, limit_break_count: 2 }
+  ],
+  win_saddle_id_array: [10, 17, 144],
+  factor_info_array: [
+    { factor_id: 302 },
+    { factor_id: 3203 },
+    { factor_id: 2003302 },
+    { factor_id: 10020103 }
+  ],
+  succession_chara_array: [
+    {
+      position_id: 10,
+      card_id: 100501,
+      rank: 13,
+      rarity: 3,
+      talent_level: 3,
+      factor_info_array: [{ factor_id: 103 }, { factor_id: 2102 }],
+      win_saddle_id_array: [11, 14]
+    },
+    {
+      position_id: 20,
+      card_id: 101401,
+      rank: 16,
+      rarity: 5,
+      talent_level: 5,
+      factor_info_array: [{ factor_id: 203 }, { factor_id: 1103 }],
+      win_saddle_id_array: [10]
+    }
+  ],
+  race_results: [7501, 8703, 9401]
+};
+
+test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
+  await mockCommunity(page);
+  await mockCharacterCatalog(page);
+  await page.route('**/api/v4/rankings/umas?*', (route) => {
+    const cardId = Number(new URL(route.request().url()).searchParams.get('card_id'));
+    const rankings = Array.from({ length: 12 }, (_, index) => ({
+      viewer_id: 100000000001 + index,
+      trainer_name: `Rated Trainer ${index + 1}`,
+      circle_id: index % 3 ? 7 : null,
+      circle_name: index % 3 ? 'Team Sirius' : null,
+      rank: index + 1,
+      card_id: cardId || [100101, 100201, 100301][index % 3],
+      rank_score: 23_410 - index * 137,
+      speed: index === 5 ? null : 1_720 - index * 11,
+      stamina: 1_015,
+      power: 1_402,
+      guts: 688,
+      wiz: index === 4 ? null : 1_266,
+      // Her own unique and an inherited one, which alone costs SP.
+      skills: index === 4 ? null : [1000115, 9000111]
+    }));
+
+    return route.fulfill({ json: { rankings, total: 12, page: 0, limit: 100, total_pages: 1 } });
+  });
+
+  let detailsFail = true;
+  await page.route('**/api/v4/rankings/umas/100000000001/100101', (route) =>
+    detailsFail ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ json: rankedUma })
+  );
+
+  await page.goto('/rankings');
+  await page.getByRole('tab', { name: 'Uma Rating', exact: true }).click();
+  const firstRow = page.locator('.leader-row').first();
+  await expect(firstRow.locator('dt')).toHaveText([
+    'Rating',
+    /^\s*Effective SP/,
+    'Speed',
+    'Stamina',
+    'Power',
+    'Guts',
+    'Wit'
+  ]);
+  await expect(firstRow.locator('dd .full-value').first()).toHaveText('23,410');
+  await expect(firstRow.getByLabel(/^Rank /)).toBeVisible();
+  await expect(firstRow.locator('dd').nth(1)).toHaveText('200');
+  await expect(page.locator('.leader-row').nth(4).locator('dd').nth(1)).toHaveText('-');
+  await expect(firstRow.locator('.uma strong')).toHaveText('Special Week');
+  await expect(page.locator('.leader-row').nth(4).locator('dd').last()).toHaveText('-');
+  await expect(page.locator('#ranking-month')).toHaveCount(0);
+
+  await firstRow.getByRole('button', { name: 'Open Special Week of Rated Trainer 1' }).click();
+  await expect(page.getByText('Uma details unavailable', { exact: true })).toBeVisible();
+  detailsFail = false;
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  const details = page.getByRole('dialog');
+  await expect(details.getByRole('region', { name: 'Learned skill list' })).toBeVisible();
+  await expect(details.getByText('Learned skills 3')).toBeVisible();
+  await expect(details.getByRole('heading', { name: 'Lineage' })).toBeVisible();
+  await expect(details.getByRole('link', { name: 'Use as legacy' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(details).toHaveCount(0);
+  await expect(page.locator('.leader-row').nth(5).getByRole('button')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Uma: all umas', exact: true }).click();
+  const outfitRequest = page.waitForRequest((request) => request.url().includes('card_id='));
+  await page.getByRole('dialog').getByRole('radio').first().click();
+  const requestedCard = new URL((await outfitRequest).url()).searchParams.get('card_id');
+  await expect(page).toHaveURL(new RegExp(`tab=umas&uma=${requestedCard}`));
+
+  await page.getByRole('button', { name: 'Show all umas', exact: true }).click();
+  await expect(page).toHaveURL(/\?tab=umas$/);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Show all umas', exact: true })).toBeVisible();
 });
 
 test('Clubs restores Angular query filters, pagination, and populated rows', async ({ page }) => {
