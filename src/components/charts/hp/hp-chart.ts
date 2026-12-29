@@ -39,9 +39,10 @@ function modeBarStyle(label: string): { label: string; color: string } {
   const pctMatch = label.match(/(\d+%)/);
   const suffix = pctMatch ? ' ' + pctMatch[1] : '';
 
-  if (lower.includes('spot struggle')) return { label: 'Spot struggle' + suffix, color: '#f28c5c' };
-  if (lower.includes('position fight'))
-    return { label: 'Position fight' + suffix, color: '#f28c5c' };
+  if (lower.includes('spot struggle') || lower.includes('position fight')) {
+    return { label: 'Spot struggle' + suffix, color: '#f28c5c' };
+  }
+
   if (lower.includes('rushed')) return { label: 'Rushed' + suffix, color: '#ec6f7e' };
   if (lower.includes('pace down')) return { label: 'Pace down' + suffix, color: '#69b7ee' };
   if (lower.includes('pace up')) return { label: 'Pace up' + suffix, color: '#e3b35f' };

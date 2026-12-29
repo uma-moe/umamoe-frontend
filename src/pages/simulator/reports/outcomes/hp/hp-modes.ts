@@ -11,7 +11,7 @@ export interface HpMode {
 
 /** The modes that change what she spends on HP or how fast she runs, in the order races meet them. */
 const MODES: Record<string, string> = {
-  spot_struggle: 'Position fight',
+  spot_struggle: 'Spot struggle',
   rushed: 'Rushed',
   pace_down: 'Pace down',
   pace_up: 'Pace up',

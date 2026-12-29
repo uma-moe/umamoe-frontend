@@ -11,7 +11,7 @@ export function traineeGrades(values: Array<string>): Array<AptitudeGrade> {
  */
 export function explainStaminaError(message: string) {
   if (message.includes('no race came out as forced_modes ask')) {
-    return 'She got into a position fight in none of these races.';
+    return 'She got into a spot struggle in none of these races.';
   }
 
   return /unknown field `|^422\b/.test(message)
