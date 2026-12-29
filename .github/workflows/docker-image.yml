@@ -482,8 +482,10 @@ jobs:
           path: production-shell-export/var/www/html/umamoe
           key: production-shell-site-${{ github.run_id }}
 
+  # beta.uma.moe serves the beta branch, which carries the companion. A build of main would replace it,
+  # so main skips beta. To release beta, run this workflow by hand on the beta branch.
   deploy_beta:
-    if: github.event_name != 'pull_request' && needs.build.outputs.deploy_target == 'beta'
+    if: github.event_name != 'pull_request' && needs.build.outputs.deploy_target == 'beta' && github.ref_name != 'main' && github.ref_name != 'master'
     needs:
       - build
     runs-on: ubuntu-latest
@@ -577,7 +579,6 @@ jobs:
     needs:
       - build
       - build_production
-      - deploy_beta
     runs-on: ubuntu-latest
     environment: production
     steps:
