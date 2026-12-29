@@ -7,6 +7,7 @@
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { onMount } from 'svelte';
   import AppPage from '@/layouts/AppPage.svelte';
+  import PageHeading from '@/layouts/PageHeading.svelte';
   import Icon from '@/components/Icon.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -267,10 +268,17 @@
 <AppPage
   routeId="rankings"
   title="Trainer Rankings"
-  description="Monthly, all-time, and recent fan rankings, plus uma ratings."
+  heading={false}
   width="wide"
-  topAdAboveHeading
 >
+  <!-- Inside the page, so the top ad sits above the title instead of splitting it from the ranking. -->
+  <div class="heading">
+    <PageHeading
+      id="rankings-title"
+      title="Trainer Rankings"
+      description="Monthly, all-time, and recent fan rankings, plus uma ratings."
+    />
+  </div>
   <div class="ranking-tabs">
     <Tabs
       label="Ranking type"
@@ -407,6 +415,11 @@
 {/if}
 
 <style>
+  /* The page already pads and spaces its sections. */
+  .heading {
+    --page-gutter-current: 0px;
+    margin-block: calc(-1 * var(--space-3));
+  }
   .ranking-tabs :global(.tabs) {
     gap: 4px;
     padding: 4px;
