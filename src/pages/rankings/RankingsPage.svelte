@@ -264,6 +264,7 @@
   title="Trainer Rankings"
   description="Monthly, all-time, and recent fan rankings, plus uma ratings."
   width="wide"
+  topAdAboveHeading
 >
   <div class="ranking-tabs">
     <Tabs

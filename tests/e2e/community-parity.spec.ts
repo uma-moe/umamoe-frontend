@@ -228,6 +228,12 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await expect(page.locator('.leader-row').nth(4).locator('dd').last()).toHaveText('-');
   await expect(page.locator('#ranking-month')).toHaveCount(0);
 
+  // The ad stays above the title instead of separating it from the ranking.
+  const topAd = page.locator('main [data-ad-behavior="rail-alternative"]');
+  const headingBox = await page.getByRole('heading', { level: 1 }).boundingBox();
+  const topAdBox = await topAd.boundingBox();
+  if (topAdBox) expect(topAdBox.y + topAdBox.height).toBeLessThanOrEqual(headingBox!.y);
+
   const originalViewport = page.viewportSize()!;
   for (const width of [1440, 1280, 1040, 820]) {
     await page.setViewportSize({ width, height: 900 });
