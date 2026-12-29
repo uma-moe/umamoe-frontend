@@ -402,7 +402,8 @@
     display: none;
   }
 
-  @container app-viewport (max-width: 1799px) {
+  /* Follows the rail's own width, because some pages keep it compact on wide screens. */
+  @container shell-rail (max-width: 99px) {
     .navigation-tree:not(.sheet) .navigation-parent {
       display: block;
     }

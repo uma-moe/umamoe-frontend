@@ -247,6 +247,7 @@
 }
 .side-rail {
   display: none;
+  container: shell-rail / inline-size;
 }
 .route-content {
   min-width: 0;
@@ -487,6 +488,25 @@
     overflow-y: auto;
     padding: var(--space-3) var(--space-3) 0;
     scrollbar-width: thin;
+  }
+}
+
+/* Ad column pages show the full navigation only once it fits beside the content and the 300px ad. */
+@media (min-width: 1800px) and (max-width: 2319px) {
+  .app-shell:has(:global(.has-ad-column)) {
+    grid-template-columns: var(--rail-compact) minmax(0, 1fr);
+  }
+  .app-shell:has(:global(.has-ad-column)) .rail-brand {
+    display: grid;
+    justify-content: normal;
+    padding: 0;
+  }
+  .app-shell:has(:global(.has-ad-column)) .rail-brand > span {
+    display: none;
+  }
+  .app-shell:has(:global(.has-ad-column)) .rail-scroll {
+    overflow-y: visible;
+    padding: 8px 7px 0;
   }
 }
 

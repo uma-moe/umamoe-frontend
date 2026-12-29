@@ -21,10 +21,17 @@ export class RosterView {
   browseToolbar = $state<HTMLDivElement>();
   queryPanel = $state<HTMLElement>();
 
-  desktopFilters = new MediaQuery('(min-width:1024px)');
+  // Below this the filter panel would squeeze two cards per row, so the filters open in a drawer.
+  desktopFilters = new MediaQuery('(min-width:1200px)');
+  #twoCards = new MediaQuery('(min-width:900px)');
   #fullHd = new MediaQuery('(min-width:1920px)');
 
-  gridColumns = $derived(this.preferredColumns ?? (this.#fullHd.current ? 3 : 2));
+  #defaultColumns = $derived.by(() => {
+    if (this.#fullHd.current) return 3;
+    return this.#twoCards.current ? 2 : 1;
+  });
+
+  gridColumns = $derived(this.preferredColumns ?? this.#defaultColumns);
   cardGrid = $derived(this.displayTab === 'cards' && this.viewMode === 'grid');
 
   constructor(filters: RosterFilters, query: RosterQuery) {

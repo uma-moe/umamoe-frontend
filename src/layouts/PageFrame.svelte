@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
+  import { hasAdColumn } from './ads/ad-column';
   import type { PageWidth } from './breakpoints';
   import { router } from '@/routes/router';
 
@@ -68,6 +69,7 @@
   <article
     class="page-grid"
     class:has-ad-rails={hasAdRails}
+    class:has-ad-column={hasAdRails && hasAdColumn(routeId)}
     aria-labelledby={labelledby}
     data-route-id={routeId}
     data-feature-id={featureId}
@@ -222,10 +224,18 @@
   }
 
   /* Publisher targeting uses viewport width, including the browser scrollbar (tag 4302 l: 1715px).
-     Siderails float on top of the viewport edge so pages keep their full width with zero extra padding or reflow. */
+     Siderails float on top of the viewport edge so pages keep their full width with zero extra padding or reflow,
+     except on ad column routes (see ads/ad-column.ts). */
   @media (min-width: 1715px) {
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       display: block;
+    }
+    /* The content's own gutter already covers part of the column. */
+    :global(html:not(.ads-collapsed)) .page-grid.has-ad-column {
+      padding-right: calc(
+        var(--ad-column-width, var(--ad-rail-width)) + var(--space-2) + var(--ad-rail-gap) -
+          var(--page-gutter-current)
+      );
     }
   }
 
@@ -233,6 +243,9 @@
   @media (min-width: 2215px) {
     :global(html:not(.ads-collapsed)) .page-grid.has-ad-rails .ad-rail--right {
       width: var(--ad-rail-width-xl);
+    }
+    .page-grid.has-ad-column {
+      --ad-column-width: var(--ad-rail-width-xl);
     }
   }
 </style>

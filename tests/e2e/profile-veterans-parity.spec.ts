@@ -46,6 +46,39 @@ test('Veterans defaults to three cards at Full HD and retains an explicit column
   }
 });
 
+test('Veterans keeps cards readable on either side of every layout breakpoint', async ({
+  page,
+  isMobile
+}) => {
+  test.skip(isMobile, 'Resizes across the desktop breakpoints');
+  await mockProfile(page);
+  await page.goto('/veterans/123456789012');
+  const grid = page.locator('.veteran-grid');
+  const card = grid.locator('.veteran-card').first();
+  const filterPanel = page.getByRole('complementary', { name: 'Filter veterans' });
+  await expect(card).toBeVisible();
+
+  for (const { width, columns, panel } of [
+    { width: 767, columns: 1, panel: false },
+    { width: 768, columns: 1, panel: false },
+    { width: 899, columns: 1, panel: false },
+    { width: 900, columns: 2, panel: false },
+    { width: 1199, columns: 2, panel: false },
+    { width: 1200, columns: 2, panel: true },
+    { width: 1919, columns: 2, panel: true },
+    { width: 1920, columns: 3, panel: true }
+  ]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect(filterPanel).toHaveCount(panel ? 1 : 0);
+    await expect
+      .poll(() =>
+        grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' ').length)
+      )
+      .toBe(columns);
+    expect((await card.boundingBox())!.width, `card at ${width}px`).toBeGreaterThanOrEqual(380);
+  }
+});
+
 test('standalone Veterans exposes search, removable spark chips and compact veteran details', async ({
   page
 }, testInfo) => {
