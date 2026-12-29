@@ -427,8 +427,9 @@
           target="_blank"
           rel="noopener noreferrer"
           title="Open GameTora Event Helper"
+          ariaLabel="Open GameTora Event Helper"
         >
-          GameTora
+          <span class="gametora-label">GameTora</span>
         </Button>
       {/if}
       {#if ondismiss}
@@ -738,6 +739,7 @@
     box-shadow: var(--card-surface-shadow);
     overflow: hidden;
     min-width: 0;
+    container: event-card / inline-size;
     font-variant-numeric: tabular-nums;
   }
 
@@ -781,11 +783,11 @@
 
   .event-identity {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    gap: 3px 7px;
     min-width: 0;
     flex: 1 1 auto;
-    overflow: hidden;
   }
 
   .event-identity h3 {
@@ -793,9 +795,7 @@
     font-size: var(--font-sm);
     font-weight: 700;
     color: var(--color-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.25;
   }
 
   .event-source {
@@ -873,13 +873,14 @@
 
   .event-choices {
     display: grid;
-    grid-template-columns: repeat(var(--choice-cols, 2), minmax(0, 1fr));
+    /* As many columns as fit, so names and effects keep their room. */
+    grid-template-columns: repeat(
+      auto-fit,
+      minmax(max(calc(100% / var(--choice-cols, 2) - 1px), min(100%, 18 * var(--font-sm))), 1fr)
+    );
     align-items: stretch;
     min-width: 0;
-  }
-
-  :global([data-stage-layout='tall']) .event-choices {
-    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
   }
 
   .choice-cell {
@@ -887,24 +888,16 @@
     flex-direction: column;
     gap: 7px;
     padding: 9px 12px;
-    border-right: 1px solid var(--border-subtle);
+    margin: 0 -1px -1px 0;
+    border: solid var(--border-subtle);
+    border-width: 0 1px 1px 0;
     background: transparent;
     transition: background-color var(--duration-fast) var(--easing-standard);
     min-width: 0;
   }
 
-  .choice-cell:last-child {
-    border-right: 0;
-  }
-
   :global([data-stage-layout='tall']) .choice-cell {
     padding: 8px 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-
-  :global([data-stage-layout='tall']) .choice-cell:last-child {
-    border-bottom: 0;
   }
 
   .choice-cell.is-interactive {
@@ -949,19 +942,16 @@
 
   .choice-head {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    flex-direction: column;
+    gap: 6px;
     min-width: 0;
   }
 
   .choice-head-left {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 6px;
     min-width: 0;
-    flex: 1 1 auto;
-    overflow: hidden;
   }
 
   .choice-pos {
@@ -993,17 +983,17 @@
     font-size: var(--font-xs);
     font-weight: 700;
     color: var(--color-text);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
     min-width: 0;
   }
 
   .choice-impacts {
-    display: inline-flex;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 5px;
-    flex: none;
+    gap: 4px 5px;
+    min-width: 0;
   }
 
   .choice-body {
@@ -1244,15 +1234,10 @@
     gap: 6px;
   }
 
-  :global([data-stage-layout='tall']) .event-source {
-    display: none;
-  }
-
-  @container cockpit (max-width: 35em) {
-    .event-head,
-    .event-identity,
-    .choice-head {
-      flex-wrap: wrap;
+  @container event-card (max-width: 40em) {
+    .event-source,
+    .gametora-label {
+      display: none;
     }
   }
 </style>

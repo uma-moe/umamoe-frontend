@@ -96,6 +96,9 @@
     resolveNpcInfo,
     SAMPLE_CAREER_PACKET,
     SAMPLE_CAREER_TURN,
+    chainStepFromStory,
+    eventNames,
+    fillGaps,
     withSampleCatalogFallbacks,
     type CareerGameCatalog
   } from './career-helper';
@@ -521,7 +524,7 @@
       }
     }
     const timer = setTimeout(() => {
-      if (!localCatalog) loadRemoteCatalogFallback();
+      loadRemoteCatalogFallback();
     }, 600);
     const controller = new AbortController();
     void fetchPaceScenarios(controller.signal)
@@ -604,15 +607,19 @@
     };
   });
 
+  const characters = $derived(fillGaps(localCatalog?.characters, remoteCharacters));
+  const supportCards = $derived(fillGaps(localCatalog?.supportCards, remoteSupportCards));
+  const skills = $derived(fillGaps(localCatalog?.skills, remoteSkills));
+
   const activeCatalog = $derived<CareerGameCatalog>({
-    characters: localCatalog?.characters.size ? localCatalog.characters : remoteCharacters,
-    supportCards: localCatalog?.supportCards.size ? localCatalog.supportCards : remoteSupportCards,
+    characters,
+    supportCards,
     supportCardCharaIds: localCatalog?.supportCardCharaIds,
     supportCardEffects: localCatalog?.supportCardEffects,
     supportCardLevels: localCatalog?.supportCardLevels,
     supportCardHintSkills: localCatalog?.supportCardHintSkills,
     eventEffectsCache: session.eventEffectsCache,
-    skills: localCatalog?.skills.size ? localCatalog.skills : remoteSkills,
+    skills,
     skillsByGroup: localCatalog?.skillsByGroup,
     racePrograms: localCatalog?.racePrograms.size ? localCatalog.racePrograms : remoteRacePrograms,
     g1SaddleGroups: localCatalog?.g1SaddleGroups.size
@@ -1208,7 +1215,10 @@
     let sourceImage: string | undefined;
     if (supportId > 0) {
       const sc = activeCatalog.supportCards.get(supportId);
-      sourceLabel = sc?.name ?? (isSampleEvent ? 'Kitasan Black' : `Support #${supportId}`);
+      sourceLabel =
+        sc?.name ??
+        career?.deckPartners.find((partner) => partner.supportCardId === supportId)?.name ??
+        (isSampleEvent ? 'Kitasan Black' : `Support #${supportId}`);
       sourceImage = supportCardHalf(supportId);
     } else if (charaId > 0) {
       const deckMatch = career?.deckPartners.find(
@@ -1258,6 +1268,12 @@
       chainStepLabel = 'Chain 2/3';
     }
 
+    if (!chainStepLabel && !chains?.get(supportId)) {
+      const partner = career?.deckPartners.find((item) => item.supportCardId === supportId);
+      const chain = chainStepFromStory(ev.story_id, supportId, partner);
+      if (chain) chainStepLabel = `Chain ${chain.step}/${chain.total}`;
+    }
+
     const rawEffects = isSampleEvent
       ? SAMPLE_LIVE_EVENT_EFFECTS
       : session.liveEventEffects &&
@@ -1267,7 +1283,13 @@
         : null;
 
     const eventCatalog = isSampleEvent ? withSampleCatalogFallbacks(activeCatalog) : activeCatalog;
-    const eventCharaNames = new Map(eventCatalog.charaNames ?? []);
+    const names = eventNames({
+      choices: rawEffects?.choices ?? [],
+      catalog: eventCatalog,
+      deckPartners: career?.deckPartners ?? [],
+      scenarioId: career?.scenarioId ?? 1
+    });
+    const eventCharaNames = names.charaNames;
     if (charaId > 0 && !eventCharaNames.has(charaId) && sourceLabel !== 'Career Event') {
       eventCharaNames.set(charaId, sourceLabel);
     }
@@ -1278,9 +1300,9 @@
 
     const decodedChoices = rawEffects
       ? decodeChoiceRewardOptions(rawEffects.choices, {
-          skills: eventCatalog.skills,
+          skills: names.skills,
           charaNames: eventCharaNames,
-          conditions: eventCatalog.conditions,
+          conditions: names.conditions,
           choiceRewards: eventCatalog.choiceRewards
         })
       : null;
@@ -1322,9 +1344,9 @@
             avoidedSkillIds,
             explorerPointsBySkillId,
             catalog: {
-              skills: eventCatalog.skills,
+              skills: names.skills,
               charaNames: eventCharaNames,
-              conditions: eventCatalog.conditions,
+              conditions: names.conditions,
               choiceRewards: eventCatalog.choiceRewards,
               supportCardCharaIds: eventSupportCharaIds
             },

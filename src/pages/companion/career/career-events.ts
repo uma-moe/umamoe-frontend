@@ -349,7 +349,7 @@ function matchDeckPartner(
   catalog: EventSlotInCatalogContext
 ): CareerDeckPartner | null {
   for (const partner of deckPartners) {
-    if (partner.charaId === eventCharaId) return partner;
+    if (partner.charaId === eventCharaId || partner.supportCardId === eventCharaId) return partner;
     if (
       partner.supportCardId &&
       catalog.supportCardCharaIds?.get(partner.supportCardId) === eventCharaId
