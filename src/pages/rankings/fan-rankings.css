@@ -177,3 +177,75 @@
     font-size: var(--font-xs);
   }
 }
+
+/* Uma ratings add a column for the uma and one for the button that opens her. */
+.umas .columns,
+.umas .leaderboard {
+  --columns: 64px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr) 28px;
+}
+
+.mobile-label {
+  display: none;
+}
+
+.labels .rated {
+  flex-grow: 1.4;
+}
+
+.umas .leaderboard :global(.leader-row .uma) {
+  width: auto;
+  max-width: none;
+}
+
+.umas .leaderboard :global(.leader-row .uma .art) {
+  width: 32px;
+  height: 32px;
+}
+
+.umas .leaderboard :global(.leader-row dl) {
+  margin-right: 0;
+}
+
+.umas .leaderboard :global(.leader-row > button) {
+  width: 28px;
+  height: 28px;
+}
+
+@container fans (max-width: 875px) {
+  .umas .columns,
+  .umas .leaderboard {
+    --columns: 48px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3.6fr) 20px;
+  }
+}
+
+/* Phones put the stats on a second line, and the heading labels that line only. */
+@media (max-width: 768px) {
+  .umas .columns,
+  .umas .leaderboard {
+    --columns: 36px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .umas .columns > span,
+  .full-label {
+    display: none;
+  }
+
+  .mobile-label {
+    display: inline;
+  }
+
+  .umas .labels,
+  .umas .leaderboard :global(.leader-row dl) {
+    grid-column: 1 / -1;
+  }
+
+  .umas .leaderboard :global(.leader-row .uma .art) {
+    width: 24px;
+    height: 24px;
+  }
+
+  .umas .leaderboard :global(.leader-row > button) {
+    width: auto;
+    height: auto;
+  }
+}

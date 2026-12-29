@@ -42,6 +42,9 @@ dd {
   gap: 12px;
   min-width: 0;
 }
+.compact-overview > :only-child {
+  grid-column: 1 / -1;
+}
 .aptitudes,
 .affinity-overview {
   min-width: 0;

@@ -3,6 +3,8 @@
   import SelectField from '@/components/controls/SelectField.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import type { RankingTab } from '@/pages/clubs/community-types';
+  import type { CharacterData } from '@/lib/game-data/characters';
+  import RankingsUmaSelect from './RankingsUmaSelect.svelte';
   import { months } from './rankings-options';
 
   interface Props {
@@ -12,6 +14,10 @@
     year: string;
     alltimeSort: string;
     gainsSort: string;
+    cardId: number | undefined;
+    characters: Map<number, CharacterData>;
+    charactersError: string;
+    oncharactersretry: () => void;
     years: { value: string; label: string }[];
     onsearch: () => void;
     onfilterchange: () => void;
@@ -25,6 +31,10 @@
     year = $bindable(),
     alltimeSort = $bindable(),
     gainsSort = $bindable(),
+    cardId = $bindable(),
+    characters,
+    charactersError,
+    oncharactersretry,
     years,
     onsearch,
     onfilterchange,
@@ -88,6 +98,14 @@
           { value: 'avg_week', label: 'Avg/Week' }
         ]}
         bind:value={alltimeSort}
+        onchange={onfilterchange}
+      />
+    {:else if tab === 'umas'}
+      <RankingsUmaSelect
+        bind:cardId
+        {characters}
+        error={charactersError}
+        onretry={oncharactersretry}
         onchange={onfilterchange}
       />
     {:else}

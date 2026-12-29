@@ -172,7 +172,7 @@
   const events = $derived(planEvents(hpCalculator.plan, geometry));
   const canRun = $derived(Boolean(course));
   const spread = $derived(run ? hpSpread(run.result, run.runner) : undefined);
-  /** Only runners who lead can fight for the position. */
+  /** Only runners who lead can get into a spot struggle. */
   const leads = $derived(['Nige', 'Oonige'].includes(runningStyle));
   const forcedHere = $derived(leads ? forced : withForced(forced, 'spot_struggle', 'random'));
   // Everything the calculation depends on, so the result can follow the inputs.

@@ -27,7 +27,7 @@ describe('the mode that decides her race', () => {
     }) as unknown as StaminaResult;
 
   it('tells her full spurts without and with it', () => {
-    expect(decidingMode(result(40, 0))).toBe('100% without position fight, 0% with');
+    expect(decidingMode(result(40, 0))).toBe('100% without spot struggle, 0% with');
   });
 
   it('says nothing about small differences or too few races', () => {

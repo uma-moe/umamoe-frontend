@@ -106,7 +106,7 @@
     const f = theory.field;
     const clauses = [
       f.position_fight_seconds > 0
-        ? 'she fights for the lead for ' + f.position_fight_seconds.toFixed(1) + ' s'
+        ? 'she is in a spot struggle for ' + f.position_fight_seconds.toFixed(1) + ' s'
         : '',
       'she gets rushed in ' + Math.round(f.rushed_chance * 100) + '% of races',
       'the field takes ' +
