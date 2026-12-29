@@ -252,7 +252,7 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await expect(sparks.getByLabel(/^Speed: 11 stars total\. P1 3, P2 0, P1 GP1 2/)).toBeVisible();
   await expect(sparks.getByText('Unknown Factor')).toHaveCount(0);
   await expect(sparks.getByLabel(/^Power/)).toHaveCount(0);
-  await details.getByText('Own', { exact: true }).click();
+  await details.getByRole('radio', { name: 'Special Week This veteran' }).check({ force: true });
   await expect(sparks.getByLabel('Power: 2 stars.')).toBeVisible();
   await expect(details.getByLabel(/^Main affinity: \d+/)).toBeVisible();
   await expect(details.getByRole('heading', { name: 'Lineage' })).toBeVisible();
