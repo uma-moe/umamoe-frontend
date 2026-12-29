@@ -197,7 +197,8 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
       guts: 688,
       wiz: index === 4 ? null : 1_266,
       // Her own unique and an inherited one, which alone costs SP.
-      skills: index === 4 ? null : [1000115, 9000111]
+      skills: index === 4 ? null : [1000115, 9000111],
+      effective_sp: index === 1 ? 4_321 : null
     }));
 
     return route.fulfill({ json: { rankings, total: 12, page: 0, limit: 100, total_pages: 1 } });
@@ -223,6 +224,7 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await expect(firstRow.locator('dd .full-value').first()).toHaveText('23,410');
   await expect(firstRow.getByLabel(/^Rank /)).toBeVisible();
   await expect(firstRow.locator('dd').nth(1)).toHaveText('200');
+  await expect(page.locator('.leader-row').nth(1).locator('dd').nth(1)).toHaveText('4,321');
   await expect(page.locator('.leader-row').nth(4).locator('dd').nth(1)).toHaveText('-');
   await expect(firstRow.locator('.uma strong')).toHaveText('Special Week');
   await expect(page.locator('.leader-row').nth(4).locator('dd').last()).toHaveText('-');
@@ -266,6 +268,16 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(details).toHaveCount(0);
   await expect(page.locator('.leader-row').nth(5).getByRole('button')).toHaveCount(0);
+
+  const sortRequest = page.waitForRequest((request) => request.url().includes('sort_by=stamina'));
+  await page.locator('#ranking-uma-sort').click();
+  await page.getByRole('option', { name: 'Stamina', exact: true }).click();
+  await sortRequest;
+  await expect(page).toHaveURL(/tab=umas&sortBy=stamina$/);
+  await expect(firstRow.locator('.emphasized dt').last()).toHaveText('Stamina');
+  await page.locator('#ranking-uma-sort').click();
+  await page.getByRole('option', { name: 'Rating', exact: true }).click();
+  await expect(page).toHaveURL(/\?tab=umas$/);
 
   await page.getByRole('button', { name: 'Uma: all umas', exact: true }).click();
   const outfitRequest = page.waitForRequest((request) => request.url().includes('card_id='));
