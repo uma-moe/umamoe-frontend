@@ -412,6 +412,30 @@
   .positive dd {
     color: #66bb6a;
   }
+  /* Beside an uma, narrower rows take the short labels first and then a second line. */
+  @container leader-row (max-width: 1240px) {
+    .with-uma dt:has(.mobile-value) .full-value {
+      display: none;
+    }
+    .with-uma dt .mobile-value {
+      display: inline;
+    }
+  }
+  @container leader-row (max-width: 1080px) {
+    .with-uma {
+      flex-wrap: wrap;
+      row-gap: 0.5rem;
+    }
+    .with-uma .identity {
+      flex: 1;
+    }
+    .with-uma dl,
+    .with-uma:not(.clickable) dl {
+      order: 1;
+      flex-basis: 100%;
+      margin-right: 0;
+    }
+  }
   article > button {
     width: 36px;
     height: 36px;

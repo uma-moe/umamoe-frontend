@@ -219,6 +219,17 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await expect(page.locator('.leader-row').nth(4).locator('dd').last()).toHaveText('-');
   await expect(page.locator('#ranking-month')).toHaveCount(0);
 
+  const originalViewport = page.viewportSize()!;
+  for (const width of [1440, 1280, 1040, 820]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cutOffValues = await firstRow
+      .locator('dd')
+      .evaluateAll((values) => values.filter((value) => value.scrollWidth > value.clientWidth));
+
+    expect(cutOffValues, `values cut off at ${width}px`).toHaveLength(0);
+  }
+  await page.setViewportSize(originalViewport);
+
   await firstRow.getByRole('button', { name: 'Open Special Week of Rated Trainer 1' }).click();
   await expect(page.getByText('Uma details unavailable', { exact: true })).toBeVisible();
   detailsFail = false;
