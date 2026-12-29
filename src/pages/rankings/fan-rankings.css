@@ -204,6 +204,7 @@
 
 .umas .leaderboard :global(.leader-row dl) {
   margin-right: 0;
+  order: 0;
 }
 
 .umas .leaderboard :global(.leader-row > button) {
@@ -211,32 +212,41 @@
   height: 28px;
 }
 
-@container fans (max-width: 875px) {
-  .umas .columns,
-  .umas .leaderboard {
-    --columns: 48px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3.6fr) 20px;
+@container fans (max-width: 1240px) {
+  .umas .full-label {
+    display: none;
+  }
+  .umas .mobile-label {
+    display: inline;
   }
 }
 
-/* Phones put the stats on a second line, and the heading labels that line only. */
-@media (max-width: 768px) {
+/* Too narrow for one line: the stats get their own, and the heading labels only that one. */
+@container fans (max-width: 1000px) {
   .umas .columns,
   .umas .leaderboard {
-    --columns: 36px minmax(0, 1fr) minmax(0, 1fr);
+    --columns: 64px minmax(0, 1fr) minmax(0, 1fr) 28px;
   }
 
-  .umas .columns > span,
-  .full-label {
+  .umas .leaderboard :global(.leader-row) {
+    row-gap: 0;
+  }
+
+  .umas .columns > span {
     display: none;
-  }
-
-  .mobile-label {
-    display: inline;
   }
 
   .umas .labels,
   .umas .leaderboard :global(.leader-row dl) {
+    order: 1;
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 768px) {
+  .umas .columns,
+  .umas .leaderboard {
+    --columns: 36px minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .umas .leaderboard :global(.leader-row .uma .art) {

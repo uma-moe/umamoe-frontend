@@ -23,6 +23,8 @@
     adsEnabled?: boolean;
     adsActive?: boolean;
     topAd?: boolean;
+    /** Puts the top ad above the heading, so it does not separate the title from the content. */
+    topAdAboveHeading?: boolean;
     /** Ad placements to use when the route is not in the feature manifest, such as "tools". */
     adSurface?: string;
     /** A page that shows its own heading, such as an immersive viewer, passes `false`. */
@@ -48,6 +50,7 @@
     adsEnabled = !fullBleed,
     adsActive = true,
     topAd = true,
+    topAdAboveHeading = false,
     adSurface: adSurfaceOverride,
     fill = false,
     mobileHeading = 'default',
@@ -63,6 +66,16 @@
     adsEnabled && topAd && Boolean(adSurface && fuseIdForPlacement(`${adSurface}_content_top`))
   );
 </script>
+
+{#snippet topAdRegion()}
+  <AdRegion
+    placement={`${adSurface}_content_top`}
+    kind="leaderboard"
+    sizes={['970x90', '728x90', '468x60', '320x100', '320x50']}
+    active={adsActive}
+    railAlternative
+  />
+{/snippet}
 
 <PageFrame
   {routeId}
@@ -87,11 +100,16 @@
     class:flush
     class:fill
     class:full-bleed={fullBleed}
-    class:has-top-ad={hasTopAd}
+    class:has-top-ad={hasTopAd && !topAdAboveHeading}
     style:--heading-max={width === 'wide'
       ? 'var(--page-content-wide)'
       : 'var(--page-content-normal)'}
   >
+    {#if hasTopAd && topAdAboveHeading}
+      <div class="ad-above-heading">
+        {@render topAdRegion()}
+      </div>
+    {/if}
     {#if heading}
       <PageHeading
         {title}
@@ -108,14 +126,8 @@
       />
     {/if}
     <div class="page-sections">
-      {#if hasTopAd}
-        <AdRegion
-          placement={`${adSurface}_content_top`}
-          kind="leaderboard"
-          sizes={['970x90', '728x90', '468x60', '320x100', '320x50']}
-          active={adsActive}
-          railAlternative
-        />
+      {#if hasTopAd && !topAdAboveHeading}
+        {@render topAdRegion()}
       {/if}
       {@render children()}
     </div>
@@ -136,6 +148,10 @@
     .has-top-ad :global(.page-heading) {
       padding-bottom: var(--space-3);
     }
+  }
+  .ad-above-heading {
+    min-width: 0;
+    padding-inline: var(--page-gutter-current);
   }
   .page-sections {
     min-width: 0;

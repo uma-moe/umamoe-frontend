@@ -19,6 +19,7 @@
     skillCatalog,
     family,
     accountId,
+    showInherited = false,
     open = $bindable(false)
   }: {
     veteran: ProfileVeteran;
@@ -26,6 +27,8 @@
     skillCatalog: Map<number, SkillData>;
     family?: { root: LineageNodeData; branches: LineageBranch[] };
     accountId?: string;
+    /** Leads with the sparks she inherited for her own training instead of the ones she passes on. */
+    showInherited?: boolean;
     open?: boolean;
   } = $props();
 
@@ -152,6 +155,7 @@
         {races}
         {raceLoading}
         {raceError}
+        {showInherited}
         onplanner={openPlanner}
         onschedule={() => (scheduleOpen = true)}
       />
