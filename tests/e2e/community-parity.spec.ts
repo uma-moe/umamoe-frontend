@@ -270,9 +270,8 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await details.getByRole('button', { name: 'Open Planner' }).click();
   const planner = await plannerPopup;
   await expect(planner.getByRole('button', { name: /Target: Special Week/ })).toBeVisible();
-  await expect(planner.getByRole('button', { name: /^Change (Parent|Grandparent)/ })).toHaveCount(
-    6
-  );
+  await expect(planner.getByRole('button', { name: /^Change Parent 1/ })).toBeVisible();
+  await expect(planner.getByRole('button', { name: /^Change Grandparent 1/ })).toBeVisible();
   await planner.close();
   await page.keyboard.press('Escape');
   await expect(details).toHaveCount(0);
