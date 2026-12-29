@@ -87,13 +87,20 @@
         <div>
           <dt>Edit layout</dt>
           <dd>
-            Drag a panel by its title. Drag an edge to resize it. Select the title to change its
-            contents.
+            Drag a block to move it or an edge to resize it. Click a block to change what it shows
+            and how it looks.
           </dd>
         </div>
         <div>
-          <dt>Visibility</dt>
-          <dd>Restore hidden panels. Use Overlaps to bring a covered panel to the front.</dd>
+          <dt>Widgets</dt>
+          <dd>
+            Drag stats, trainings, support cards and more from the sidebar onto the HUD. Hidden
+            panels are in the same list.
+          </dd>
+        </div>
+        <div>
+          <dt>Layouts and Look</dt>
+          <dd>Save several layouts, share one as a code and choose the colors.</dd>
         </div>
         <div>
           <dt>Appearance</dt>
