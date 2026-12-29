@@ -2,7 +2,7 @@ import { skillTier } from '@/lib/game-data/skills/skill-priorities';
 import type { AptitudeGradeValue } from '@/components/game/AptitudeGrade.svelte';
 import { CAREER_STAT_LABELS } from '@/components/game/career-types';
 import { scenarioLogo, skillIcon } from '@/lib/game-assets/art-links';
-import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
+import { normalizeRaceName, type RaceProgramEntry } from '@/lib/game-data/racing/races';
 import { scenarioLabel } from '@/lib/game-data/scenarios';
 import { resolveEncodedSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import { generationChancePct } from '@/lib/lineage/loop/loop-guide-data';
@@ -448,22 +448,116 @@ function clampStars(raw: number): 1 | 2 | 3 {
   return 1;
 }
 
+function isWhiteCatalogSkill(skill: SkillData | undefined): skill is SkillData {
+  return Boolean(
+    skill &&
+    skill.rarity === 1 &&
+    !skill.unique &&
+    !skill.inherited &&
+    !skill.name.endsWith('×') &&
+    (skill.gradeValue ?? 0) >= 0
+  );
+}
+
+function findCatalogSkillByName(
+  name: string,
+  skillsCatalog: ReadonlyMap<number, SkillData>,
+  options?: { isGreen?: boolean; base?: number }
+): SkillData | undefined {
+  const target = name.trim().toLowerCase();
+  if (!target) return undefined;
+  const targetNoPlus = target.replace(/\s*[+＋⁺]$/, '').trim();
+
+  if (!options?.isGreen && options?.base !== undefined) {
+    for (const id of [
+      options.base,
+      options.base * 10 + 1,
+      options.base * 10 + 2,
+      options.base * 10 + 3
+    ]) {
+      const candidate = skillsCatalog.get(id);
+      if (candidate && candidate.name.trim().toLowerCase() === target) {
+        return candidate;
+      }
+    }
+  }
+
+  let fallback: SkillData | undefined;
+  for (const skill of skillsCatalog.values()) {
+    const skillName = skill.name.trim().toLowerCase();
+    if (skillName !== target && skillName !== targetNoPlus) continue;
+    if (options?.isGreen) {
+      if ((skill.unique || skill.rarity === 4 || skill.rarity === 5) && !skill.inherited) {
+        return skill;
+      }
+      fallback ??= skill;
+      continue;
+    }
+    if (skillName === target && isWhiteCatalogSkill(skill)) return skill;
+    if (!fallback || (skillName === target && fallback.name.trim().toLowerCase() !== target)) {
+      fallback = skill;
+    }
+  }
+  return fallback;
+}
+
+function findWhiteSkillForBase(
+  base: number,
+  skillsCatalog: ReadonlyMap<number, SkillData>
+): SkillData | undefined {
+  const s1 = skillsCatalog.get(base * 10 + 1);
+  const s2 = skillsCatalog.get(base * 10 + 2);
+  const s3 = skillsCatalog.get(base * 10 + 3);
+  if (isWhiteCatalogSkill(s2) && !isWhiteCatalogSkill(s1)) {
+    if (s2.name.endsWith('◎') && isWhiteCatalogSkill(s3)) return s3;
+    return s2;
+  }
+  if (isWhiteCatalogSkill(s1) && !isWhiteCatalogSkill(s2)) {
+    return s1;
+  }
+  return s2 ?? s1;
+}
+
 function findCatalogSkill(
   factorId: number,
   name: string | undefined,
-  skillsCatalog?: ReadonlyMap<number, SkillData>
+  skillsCatalog?: ReadonlyMap<number, SkillData>,
+  options?: { isGreen?: boolean }
 ): SkillData | undefined {
   if (!skillsCatalog || skillsCatalog.size === 0) return undefined;
   const base = Math.floor(factorId / 100);
-  const direct =
-    skillsCatalog.get(base) ?? skillsCatalog.get(base * 10 + 2) ?? skillsCatalog.get(base * 10 + 1);
-  if (direct) return direct;
-  if (!name) return undefined;
-  const target = name.trim().toLowerCase();
-  for (const skill of skillsCatalog.values()) {
-    if (skill.name.trim().toLowerCase() === target) return skill;
+
+  if (options?.isGreen) {
+    if (name) {
+      const byName = findCatalogSkillByName(name, skillsCatalog, { isGreen: true });
+      if (byName) return byName;
+    }
+    if (base >= 100_000 && base < 200_000) {
+      const charaNum = Math.floor(base / 100) % 1000;
+      const outfit = base % 100;
+      if (charaNum > 0 && outfit > 0) {
+        const suffix = (outfit - 1) * 10_000 + charaNum * 10 + 1;
+        const derived = skillsCatalog.get(100_000 + suffix) ?? skillsCatalog.get(900_000 + suffix);
+        if (derived) return derived;
+      }
+    }
+    for (const skill of skillsCatalog.values()) {
+      if (skill.unique && !skill.inherited && skill.characterIds?.includes(base)) {
+        return skill;
+      }
+    }
+    return skillsCatalog.get(base);
   }
-  return undefined;
+
+  if (name) {
+    const byName = findCatalogSkillByName(name, skillsCatalog, { base });
+    if (byName) return byName;
+  }
+
+  const direct = skillsCatalog.get(base);
+  if (direct) return direct;
+
+  return findWhiteSkillForBase(base, skillsCatalog);
 }
 
 const SCENARIO_FACTOR_TO_ID: Record<number, number> = {
@@ -654,7 +748,7 @@ export function decodeFactorId(
 
   const isGreen = meta ? meta.factorType === 3 : factorId >= 10_000_000 && factorId < 20_000_000;
   if (isGreen) {
-    const matched = findCatalogSkill(factorId, meta?.name, skillsCatalog);
+    const matched = findCatalogSkill(factorId, meta?.name, skillsCatalog, { isGreen: true });
     return {
       id: factorId,
       name: meta?.name || matched?.name || 'Unique Skill',
@@ -1856,37 +1950,99 @@ export function computeLiveSparkReadiness(params: {
   };
 }
 
+const RACE_SPARK_KEY_ALIASES: Record<string, string> = {
+  februarystakes: 'februarys',
+  nhkmilecup: 'nhkmilec',
+  tokyoyushunjapanesederby: 'japanesederby',
+  sprintersstakes: 'sprinterss',
+  milechampionship: 'milech',
+  japancup: 'japanc',
+  championscup: 'championsc',
+  hanshinjuvenilefillies: 'hanshinjf',
+  asahihaifuturitystakes: 'asahihaifs',
+  hopefulstakes: 'hopefuls',
+  japandirtderby: 'jdderby',
+  jbcladiesclassic: 'jbclclassic'
+};
+
+function canonicalRaceSparkKey(name: string): string {
+  const cleaned = stripPlusSuffix(name);
+  const asciiKey = normalizeRaceName(cleaned);
+  if (asciiKey) return RACE_SPARK_KEY_ALIASES[asciiKey] ?? asciiKey;
+  return normalizeLoopSkillName(cleaned);
+}
+
+function matchRaceFactorName(
+  candidateNames: readonly (string | undefined)[],
+  factorsCatalog?: ReadonlyMap<number, MasterFactorEntry>
+): string | undefined {
+  if (!factorsCatalog || factorsCatalog.size === 0) return undefined;
+  const targetKeys = new Set<string>();
+  for (const name of candidateNames) {
+    if (isResolvedCatalogName(name)) {
+      const key = canonicalRaceSparkKey(name);
+      if (key) targetKeys.add(key);
+    }
+  }
+  if (targetKeys.size === 0) return undefined;
+  for (const entry of factorsCatalog.values()) {
+    if (entry.factorType === 5 && isResolvedCatalogName(entry.name)) {
+      if (targetKeys.has(canonicalRaceSparkKey(entry.name))) {
+        return entry.name;
+      }
+    }
+  }
+  return undefined;
+}
+
 function resolveRaceCandidateName(params: {
   groupIdOrSaddleId: number;
   sampleSaddleId: number;
   factorsCatalog?: ReadonlyMap<number, MasterFactorEntry>;
   racePrograms?: ReadonlyMap<number, RaceProgramEntry>;
+  g1SaddleGroups?: ReadonlyMap<number, number>;
 }): string | undefined {
-  const { groupIdOrSaddleId, sampleSaddleId, factorsCatalog, racePrograms } = params;
+  const { groupIdOrSaddleId, sampleSaddleId, factorsCatalog, racePrograms, g1SaddleGroups } =
+    params;
+  if (racePrograms && racePrograms.size > 0) {
+    let matchedProgram: RaceProgramEntry | undefined;
+    for (const entry of racePrograms.values()) {
+      if (
+        (entry.g1SaddleId !== undefined && entry.g1SaddleId === sampleSaddleId) ||
+        (entry.g1GroupId !== undefined && entry.g1GroupId === groupIdOrSaddleId) ||
+        (entry.g1SaddleId !== undefined &&
+          g1SaddleGroups?.get(entry.g1SaddleId) === groupIdOrSaddleId)
+      ) {
+        matchedProgram = entry;
+        break;
+      }
+    }
+    if (!matchedProgram) {
+      matchedProgram = racePrograms.get(groupIdOrSaddleId) ?? racePrograms.get(sampleSaddleId);
+    }
+    if (!matchedProgram) {
+      for (const entry of racePrograms.values()) {
+        if (entry.raceInstanceId === groupIdOrSaddleId || entry.raceInstanceId === sampleSaddleId) {
+          matchedProgram = entry;
+          break;
+        }
+      }
+    }
+    if (matchedProgram) {
+      const fromFactors = matchRaceFactorName(
+        [matchedProgram.shortName, matchedProgram.name],
+        factorsCatalog
+      );
+      if (fromFactors) return fromFactors;
+      if (isResolvedCatalogName(matchedProgram.shortName)) return matchedProgram.shortName;
+      if (isResolvedCatalogName(matchedProgram.name)) return matchedProgram.name;
+    }
+  }
   if (factorsCatalog) {
-    const candidates = [
-      groupIdOrSaddleId,
-      sampleSaddleId,
-      1_000_000 + groupIdOrSaddleId * 100 + 2,
-      1_000_000 + groupIdOrSaddleId * 100 + 1,
-      1_000_000 + sampleSaddleId * 100 + 2,
-      1_000_000 + sampleSaddleId * 100 + 1,
-      groupIdOrSaddleId * 100 + 2,
-      groupIdOrSaddleId * 100 + 1
-    ];
-    for (const fid of candidates) {
+    for (const fid of [groupIdOrSaddleId, sampleSaddleId]) {
       const entry = factorsCatalog.get(fid);
       if (entry && entry.factorType === 5 && isResolvedCatalogName(entry.name)) {
         return entry.name;
-      }
-    }
-  }
-  if (racePrograms) {
-    const direct = racePrograms.get(groupIdOrSaddleId) ?? racePrograms.get(sampleSaddleId);
-    if (direct && isResolvedCatalogName(direct.name)) return direct.name;
-    for (const entry of racePrograms.values()) {
-      if (entry.raceInstanceId === groupIdOrSaddleId || entry.raceInstanceId === sampleSaddleId) {
-        if (isResolvedCatalogName(entry.name)) return entry.name;
       }
     }
   }
@@ -1905,7 +2061,7 @@ function buildRaceWhiteKeyAliases(params: {
   const addKeyForName = (key: string, name: string | undefined): void => {
     if (!isResolvedCatalogName(name)) return;
     const plusSuffix = isPlusSparkName(name) ? ':plus' : '';
-    const norm = `${normalizeLoopSkillName(stripPlusSuffix(name))}${plusSuffix}`;
+    const norm = `${canonicalRaceSparkKey(name)}${plusSuffix}`;
     if (!norm) return;
     let set = keysByNormName.get(norm);
     if (!set) {
@@ -1920,7 +2076,8 @@ function buildRaceWhiteKeyAliases(params: {
       groupIdOrSaddleId: raceEntry.groupIdOrSaddleId,
       sampleSaddleId: raceEntry.sampleSaddleId,
       factorsCatalog: params.factorsCatalog,
-      racePrograms: params.racePrograms
+      racePrograms: params.racePrograms,
+      g1SaddleGroups: params.g1SaddleGroups
     });
     addKeyForName(`race:${raceEntry.groupIdOrSaddleId}`, resolved);
   }
@@ -1951,7 +2108,8 @@ function buildRaceWhiteKeyAliases(params: {
         groupIdOrSaddleId: idNum,
         sampleSaddleId: params.g1SaddleGroups?.get(idNum) ?? idNum,
         factorsCatalog: params.factorsCatalog,
-        racePrograms: params.racePrograms
+        racePrograms: params.racePrograms,
+        g1SaddleGroups: params.g1SaddleGroups
       });
       addKeyForName(rawKey, resolved);
     }
@@ -2256,7 +2414,8 @@ export function computeSparkRerollOdds(params: {
       groupIdOrSaddleId: raceEntry.groupIdOrSaddleId,
       sampleSaddleId: raceEntry.sampleSaddleId,
       factorsCatalog: params.factorsCatalog,
-      racePrograms: params.racePrograms
+      racePrograms: params.racePrograms,
+      g1SaddleGroups: params.g1SaddleGroups
     });
     const b1 = perWhiteCandidateBonus({
       key,
@@ -2749,9 +2908,11 @@ export function computeSparkRerollOdds(params: {
       const k = whiteCandidateKeyForFactor(w);
       rolledByKey.set(k, Math.max(rolledByKey.get(k) ?? 0, w.stars) as 1 | 2 | 3);
       if (isResolvedCatalogName(w.name)) {
+        const nameKey =
+          w.whiteKind === 'race' ? canonicalRaceSparkKey(w.name) : normalizeLoopSkillName(w.name);
         rolledByNormName.set(
-          normalizeLoopSkillName(w.name),
-          Math.max(rolledByNormName.get(normalizeLoopSkillName(w.name)) ?? 0, w.stars) as 1 | 2 | 3
+          nameKey,
+          Math.max(rolledByNormName.get(nameKey) ?? 0, w.stars) as 1 | 2 | 3
         );
       }
       if (w.whiteKind === 'skill' && !isPlusSparkName(w.name)) {
@@ -2773,9 +2934,11 @@ export function computeSparkRerollOdds(params: {
         const k = whiteCandidateKeyForFactor(w);
         candByKey.set(k, Math.max(candByKey.get(k) ?? 0, w.stars) as 1 | 2 | 3);
         if (isResolvedCatalogName(w.name)) {
+          const nameKey =
+            w.whiteKind === 'race' ? canonicalRaceSparkKey(w.name) : normalizeLoopSkillName(w.name);
           candByNormName.set(
-            normalizeLoopSkillName(w.name),
-            Math.max(candByNormName.get(normalizeLoopSkillName(w.name)) ?? 0, w.stars) as 1 | 2 | 3
+            nameKey,
+            Math.max(candByNormName.get(nameKey) ?? 0, w.stars) as 1 | 2 | 3
           );
         }
         if (w.whiteKind === 'skill' && !isPlusSparkName(w.name)) {
@@ -2850,25 +3013,32 @@ export function computeSparkRerollOdds(params: {
       const factorFallback =
         params.factorsCatalog?.get(base * 100 + 2)?.name ??
         params.factorsCatalog?.get(base * 100 + 1)?.name;
-      const rolledWhiteName =
+      const rawRolledWhiteName =
         current.whites.find((w) => whiteCandidateKeyForFactor(w) === key)?.name ??
         candidateRoll?.whites.find((w) => whiteCandidateKeyForFactor(w) === key)?.name;
-      const preName = factorFallback ?? rolledWhiteName ?? sk?.name;
-      const match = matchLoopSkillForCandidate({
-        name: preName,
-        factorId: factorFallback || rolledWhiteName ? undefined : base * 10,
-        skillId: preName ? undefined : id
-      });
+      const rolledWhiteName = isResolvedCatalogName(rawRolledWhiteName)
+        ? rawRolledWhiteName
+        : undefined;
       const baseWhiteFromCatalog =
         isGold && params.skillsCatalog
-          ? ([
-              params.skillsCatalog.get(base * 10 + 2),
-              params.skillsCatalog.get(base * 10 + 1)
-            ].find((entry) => entry && entry.rarity === 1)?.name ?? undefined)
+          ? (() => {
+              const candidate = findWhiteSkillForBase(base, params.skillsCatalog);
+              return isWhiteCatalogSkill(candidate) ? candidate.name : undefined;
+            })()
           : undefined;
+      const usableRolledWhiteName =
+        rolledWhiteName && (!isGold || !baseWhiteFromCatalog || rolledWhiteName !== sk?.name)
+          ? rolledWhiteName
+          : undefined;
+      const preName = factorFallback ?? usableRolledWhiteName ?? baseWhiteFromCatalog ?? sk?.name;
+      const match = matchLoopSkillForCandidate({
+        name: preName,
+        factorId: factorFallback || usableRolledWhiteName ? undefined : base * 10,
+        skillId: preName ? undefined : id
+      });
       const name =
         factorFallback ??
-        rolledWhiteName ??
+        usableRolledWhiteName ??
         (isGold && match ? match.skill.name : undefined) ??
         baseWhiteFromCatalog ??
         sk?.name ??
@@ -2917,10 +3087,11 @@ export function computeSparkRerollOdds(params: {
         groupIdOrSaddleId: raceEntry.groupIdOrSaddleId,
         sampleSaddleId: raceEntry.sampleSaddleId,
         factorsCatalog: params.factorsCatalog,
-        racePrograms: params.racePrograms
+        racePrograms: params.racePrograms,
+        g1SaddleGroups: params.g1SaddleGroups
       });
       const name = resolvedName ?? `G1 Race #${raceEntry.groupIdOrSaddleId}`;
-      const normName = resolvedName ? normalizeLoopSkillName(resolvedName) : '';
+      const normName = resolvedName ? canonicalRaceSparkKey(resolvedName) : '';
       if (normName) matchedRaceNames.add(normName);
       byKey.set(key, {
         key,
@@ -2937,7 +3108,7 @@ export function computeSparkRerollOdds(params: {
       const key = whiteCandidateKeyForFactor(w);
       if (byKey.has(key)) continue;
       if (w.whiteKind === 'race') {
-        const normName = normalizeLoopSkillName(w.name);
+        const normName = canonicalRaceSparkKey(w.name);
         if (matchedRaceNames.has(normName)) continue;
         byKey.set(key, {
           key,

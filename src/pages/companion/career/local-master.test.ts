@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   decodeChoiceRewardOptions,
   loadLocalAssetIndex,
-  parseLocalMasterCatalog
+  parseLocalMasterCatalog,
+  remoteFactorsToMasterCatalog
 } from './local-master';
 
 describe('local-master catalog parsing and choice reward decoding', () => {
@@ -288,5 +289,76 @@ describe('local-master catalog parsing and choice reward decoding', () => {
     expect(idx).not.toBeNull();
     expect([...idx!.chara]).toEqual([2001, 9003]);
     expect([...idx!.venus]).toEqual(['fragment_1', 'venus_level_9040']);
+  });
+
+  it('converts remote factors.json entries into star-expanded MasterFactorEntry records', () => {
+    const map = remoteFactorsToMasterCatalog([
+      { id: '10', text: 'Speed', type: 0 },
+      { id: '330', text: 'Medium', type: 1 },
+      { id: '100100', text: 'Japanese Derby', type: 2 },
+      { id: '201590', text: 'Uma Stan', type: 3 },
+      { id: '300050', text: 'Grandmasters', type: 4 },
+      { id: '1058010', text: 'I Never Goof Up!', type: 5 },
+      { id: '400010', text: 'Carnival Bonus', type: -1 }
+    ]);
+
+    expect(map.get(103)).toEqual({ id: 103, name: 'Speed', factorType: 1, rarity: 3 });
+    expect(map.get(3302)).toEqual({ id: 3302, name: 'Medium', factorType: 2, rarity: 2 });
+    expect(map.get(1001002)).toEqual({
+      id: 1001002,
+      name: 'Japanese Derby',
+      factorType: 5,
+      rarity: 2
+    });
+    expect(map.get(2015902)).toEqual({ id: 2015902, name: 'Uma Stan', factorType: 4, rarity: 2 });
+    expect(map.get(3000501)).toEqual({
+      id: 3000501,
+      name: 'Grandmasters',
+      factorType: 6,
+      rarity: 1
+    });
+    expect(map.get(10580101)).toEqual({
+      id: 10580101,
+      name: 'I Never Goof Up!',
+      factorType: 3,
+      rarity: 1
+    });
+    expect(map.get(4000102)).toEqual({
+      id: 4000102,
+      name: 'Carnival Bonus',
+      factorType: 7,
+      rarity: 2
+    });
+  });
+
+  it('parses g1_saddle_id, g1GroupId, and short_name on local master races', () => {
+    const catalog = parseLocalMasterCatalog({
+      g1_saddle_groups: { '12': 22 },
+      races: [
+        {
+          id: 166,
+          base_program_id: 166,
+          race_instance_id: 101001,
+          race_id: 1010,
+          name: 'Tokyo Yushun (Japanese Derby)',
+          short_name: 'Japanese Derby',
+          grade: 100,
+          thumbnail_id: 1010,
+          month: 5,
+          half: 2,
+          race_permission: 2,
+          need_fan_count: 6000,
+          has_g1_spark: true,
+          g1_saddle_id: 12
+        }
+      ]
+    });
+
+    const derby = catalog.racePrograms.get(166);
+    expect(derby?.name).toBe('Tokyo Yushun (Japanese Derby)');
+    expect(derby?.shortName).toBe('Japanese Derby');
+    expect(derby?.hasG1Spark).toBe(true);
+    expect(derby?.g1SaddleId).toBe(12);
+    expect(derby?.g1GroupId).toBe(22);
   });
 });

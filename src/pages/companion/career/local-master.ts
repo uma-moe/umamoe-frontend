@@ -1,6 +1,7 @@
 import { raceBanner, skillIcon, umaPortrait } from '@/lib/game-assets/art-links';
 import type { RaceGrade } from '@/components/game/race-types';
 import type { CharacterData } from '@/lib/game-data/characters';
+import type { FactorMetadata } from '@/lib/game-data/factors/factors';
 import type { RaceProgramEntry, RaceYear } from '@/lib/game-data/racing/races';
 import { skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import type { SupportCardData } from '@/lib/game-data/support-cards/support-card-details';
@@ -189,6 +190,7 @@ interface WireMasterCatalog {
     race_instance_id: number;
     race_id: number;
     name: string;
+    short_name?: string;
     grade: number;
     thumbnail_id: number;
     month: number;
@@ -202,6 +204,7 @@ interface WireMasterCatalog {
     fan_count?: number;
     filly_only?: boolean;
     has_g1_spark?: boolean;
+    g1_saddle_id?: number;
   }>;
   g1_saddle_groups?: Record<string, number>;
   unique_charas?: Record<string, number>;
@@ -333,6 +336,33 @@ const FALLBACK_TEMPLATES: Record<number, MasterChoiceRewardTemplate> = {
   57: { dispType: 0, t0: 1, t1: 0, t2: 0, text: 'Lowest stat +{0}' },
   58: { dispType: 1, t0: 4, t1: 1, t2: 0, text: 'Skill Lv +{1}' }
 };
+
+const REMOTE_FACTOR_TYPE_TO_MASTER: Record<number, number> = {
+  0: 1,
+  1: 2,
+  2: 5,
+  3: 4,
+  4: 6,
+  5: 3,
+  [-1]: 7
+};
+
+export function remoteFactorsToMasterCatalog(
+  entries: readonly FactorMetadata[]
+): Map<number, MasterFactorEntry> {
+  const factors = new Map<number, MasterFactorEntry>();
+  for (const entry of entries) {
+    const base = Number(entry.id);
+    const name = entry.text?.trim();
+    if (!Number.isInteger(base) || base <= 0 || !name) continue;
+    const factorType = REMOTE_FACTOR_TYPE_TO_MASTER[entry.type] ?? 7;
+    for (const rarity of [1, 2, 3] as const) {
+      const id = base * 10 + rarity;
+      factors.set(id, { id, name, factorType, rarity });
+    }
+  }
+  return factors;
+}
 
 const localCatalogCache = new Map<string, Promise<LocalMasterCatalogData | null>>();
 
@@ -511,14 +541,25 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
     );
   }
 
+  const g1SaddleGroups = new Map<number, number>();
+  for (const [k, v] of Object.entries(raw.g1_saddle_groups ?? {})) {
+    const saddleId = Number(k);
+    const groupId = Math.trunc(Number(v));
+    if (Number.isInteger(saddleId) && saddleId > 0 && Number.isFinite(groupId) && groupId > 0) {
+      g1SaddleGroups.set(saddleId, groupId);
+    }
+  }
+
   const racePrograms = new Map<number, RaceProgramEntry>();
   for (const race of raw.races ?? []) {
     const mName = MONTH_NAMES[race.month - 1] ?? String(race.month);
     const label = `${mName} ${race.half === 1 ? 'Early' : 'Late'}`;
+    const g1SaddleId = race.g1_saddle_id && race.g1_saddle_id > 0 ? race.g1_saddle_id : undefined;
+    const g1GroupId = g1SaddleId !== undefined ? g1SaddleGroups.get(g1SaddleId) : undefined;
     racePrograms.set(race.id, {
       id: String(race.race_instance_id),
       name: race.name || `Race ${race.id}`,
-      shortName: race.name || `Race ${race.id}`,
+      shortName: race.short_name || race.name || `Race ${race.id}`,
       grade: gradeLabel(race.grade),
       image: race.thumbnail_id > 0 ? raceBanner(race.thumbnail_id) : undefined,
       programId: race.id,
@@ -535,17 +576,10 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
       ground: race.ground && race.ground > 0 ? race.ground : undefined,
       fanCount: race.fan_count && race.fan_count > 0 ? race.fan_count : undefined,
       fillyOnly: race.filly_only ? true : undefined,
-      hasG1Spark: race.has_g1_spark ? true : undefined
+      hasG1Spark: race.has_g1_spark || g1SaddleId !== undefined ? true : undefined,
+      g1SaddleId,
+      g1GroupId
     });
-  }
-
-  const g1SaddleGroups = new Map<number, number>();
-  for (const [k, v] of Object.entries(raw.g1_saddle_groups ?? {})) {
-    const saddleId = Number(k);
-    const groupId = Math.trunc(Number(v));
-    if (Number.isInteger(saddleId) && saddleId > 0 && Number.isFinite(groupId) && groupId > 0) {
-      g1SaddleGroups.set(saddleId, groupId);
-    }
   }
 
   const factors = new Map<number, MasterFactorEntry>();
@@ -678,7 +712,7 @@ export function loadLocalMasterCatalog(
 
   const promise = (async () => {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
+    const timer = setTimeout(() => controller.abort(), 10000);
     try {
       const url = `${cleanOrigin}/api/master/catalog?region=${encodeURIComponent(region)}`;
       const res = await fetch(url, { signal: controller.signal });
