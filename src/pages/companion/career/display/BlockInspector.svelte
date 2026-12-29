@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import IconButton from '@/components/controls/IconButton.svelte';
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
@@ -9,8 +10,8 @@
   import BlockPositionEditor from './BlockPositionEditor.svelte';
   import BlockStyleEditor from './BlockStyleEditor.svelte';
   import { getHudCanvas } from './hud-canvas.svelte';
-  import { resetPanel } from './hud-options';
-  import { isHudPart, partDefinition } from './hud-parts';
+  import { copyToFamily, resetPanel } from './hud-options';
+  import { familyOf, isHudPart, partDefinition } from './hud-parts';
   import InspectorSection from './InspectorSection.svelte';
   import {
     CARD_TEXT_SIZE,
@@ -57,6 +58,7 @@
 
   const preferences = $derived(draft.cards[block]);
   const placed = $derived(surface?.placed.includes(block) ?? false);
+  const family = $derived(familyOf(block));
   const list = $derived(['training', 'skills', 'deck', 'details'].includes(block));
   const headed = $derived(list || block === 'scenario');
   const name = $derived.by(() => {
@@ -65,6 +67,12 @@
     }
 
     return names[block] ?? blockLabel(block);
+  });
+
+  const content = $derived(JSON.stringify([draft.cards, draft.hud, draft.rows, draft.numbers]));
+  $effect(() => {
+    content;
+    untrack(() => surface?.refit());
   });
 
   function update(change: CardPreferences) {
@@ -253,6 +261,16 @@
         style={preferences ?? {}}
         onchange={update}
       />
+      {#if family && !isWidgetId(block)}
+        <Button
+          size="sm"
+          variant="secondary"
+          title="Copies the details, size and style of this block"
+          onclick={() => !isWidgetId(block) && copyToFamily(draft, block)}
+        >
+          Use for all {family.label}
+        </Button>
+      {/if}
     </InspectorSection>
     <InspectorSection title="Position">
       <BlockPositionEditor {block} />

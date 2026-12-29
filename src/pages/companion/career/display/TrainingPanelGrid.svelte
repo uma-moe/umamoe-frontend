@@ -7,6 +7,7 @@
   import { blockStyle } from './block-style';
   import { getHudCanvas, type CanvasSurface, type Point } from './hud-canvas.svelte';
   import { isHudPart, partDefinition, type HudPart } from './hud-parts';
+  import { growRow, levelRow, levelRows, rowOf, snapToRow } from './hud-rows';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
   import TrainingPlacement from './TrainingPlacement.svelte';
   import type { TrainingCards } from './training-display';
@@ -23,7 +24,6 @@
     initialBlockSize,
     overlappingBlocks,
     overlaps as rectsOverlap,
-    placeGridBlock,
     populateTrainingGrid,
     retainHiddenBlocks,
     sendPanelToBack,
@@ -125,6 +125,7 @@
   let scrollFrame = 0;
   let moved = $state(false);
   let pickedPart = false;
+  let needed = new Map<TrainingBlock, number>();
   let pointerX = 0;
   let pointerY = 0;
 
@@ -135,7 +136,10 @@
   const visible = $derived<TrainingBlock[]>([...rows.flat(), ...parts, ...widgetIds]);
   const source = $derived(grid ?? (editing ? measured : undefined));
   const base = $derived(
-    populateTrainingGrid({ rows, layout, grid: source, gridWidth, parts, widgets: widgetIds })
+    levelRows(
+      populateTrainingGrid({ rows, layout, grid: source, gridWidth, parts, widgets: widgetIds }),
+      visible
+    )
   );
   const overlaps = $derived(overlappingBlocks(base));
   const headerCovered = $derived.by(() => {
@@ -157,6 +161,10 @@
   );
   const layerItems = $derived(overlaps.map((id) => ({ id, label: panelName(id) })));
   const lifting = $derived(drag?.handle === 'move' && !drag.part);
+  // The rest of a row follows while one of its blocks is resized.
+  const drawn = $derived(
+    drag && target && !drag.part && !lifting ? level(drag.block, target, base) : base
+  );
   const guideHeight = rowHeight * GRID_ROW_STEPS;
   const rowCount = $derived(Math.max(0, ...Object.values(base).map((rect) => rect.y + rect.h)));
 
@@ -168,6 +176,17 @@
 
   function current() {
     return retainHiddenBlocks(base, grid);
+  }
+
+  function level(block: TrainingBlock, rect: GridRect, grid: TrainingGrid) {
+    const blocks = visible.includes(block) ? visible : [...visible, block];
+    const after = { ...grid, [block]: { ...grid[block], ...rect } };
+    return levelRow({ before: base, after, block, blocks });
+  }
+
+  function settle(block: TrainingBlock, rect: GridRect) {
+    const target = clampGridRect(block, rect, layout);
+    return bringPanelToFront(level(block, target, current()), block);
   }
 
   function landing(block: TrainingBlock, point: Point): GridRect | undefined {
@@ -182,7 +201,8 @@
     const { w, h } = grid?.[block] ?? initialBlockSize(block, layout, gridWidth);
     const x = ((point.x - area.x) * columns) / area.width - w / 2;
     const y = (point.y - area.y) / scale / rowHeight - h / 2;
-    return clampGridRect(block, { x, y, w, h }, layout);
+    const rect = clampGridRect(block, { x, y, w, h }, layout);
+    return snapToRow({ grid: base, block, rect, blocks: visible, layout });
   }
 
   function scrollNearEdge(point: Point) {
@@ -203,7 +223,7 @@
 
   function place(block: TrainingBlock, rect: GridRect) {
     const isNew = !grid?.[block];
-    ongridchange(placeGridBlock({ grid: current(), block, rect, layout }), block);
+    ongridchange(settle(block, rect), block);
     onselect(block);
     if (isNew && isHudPart(block)) void growToContent(block);
     announcement = `${panelName(block)} placed at column ${rect.x + 1}, row ${rect.y + 1}.`;
@@ -238,19 +258,21 @@
     },
     clearPreview: () => (ghost = undefined),
     add(block) {
-      const rect = grid?.[block];
-      const next = rect
-        ? bringPanelToFront({ ...current(), [block]: rect }, block)
-        : addGridBlock(current(), block, layout, initialBlockSize(block, layout, gridWidth));
-      ongridchange(next, block);
+      const size = initialBlockSize(block, layout, gridWidth);
+      const known = grid?.[block];
+      const rect = known ?? addGridBlock(current(), block, layout, size)[block];
+      if (!rect) return;
+
+      ongridchange(settle(block, rect), block);
       onselect(block);
-      if (!rect && isHudPart(block)) void growToContent(block, true);
+      if (!known && isHudPart(block)) void growToContent(block);
       void focusBlock(block);
     },
     move: (block, rect) => commit(block, clampGridRect(block, rect, layout)),
     toFront: (block) => ongridchange(bringPanelToFront(current(), block)),
     toBack: (block) => ongridchange(sendPanelToBack(current(), block)),
-    fitHeight
+    fitHeight,
+    refit
   };
 
   /** Rows the content of a block needs at its current width. */
@@ -271,19 +293,56 @@
 
   function fitHeight(block: TrainingBlock) {
     const rect = base[block];
-    const h = contentRows(block);
+    const h = Math.max(...rowOf(base, block, visible).map((id) => contentRows(id) ?? 0));
     if (rect && h) commit(block, { ...rect, h });
   }
 
+  /** Rows that the content of a row of parts needs. Stats scale with their block instead. */
+  function measureRows() {
+    const result = new Map<TrainingBlock, number>();
+    for (const block of visible) {
+      if (!isHudPart(block) || isStatBlock(block) || result.has(block)) continue;
+
+      const row = rowOf(base, block, visible);
+      const h = Math.max(...row.map((id) => contentRows(id) ?? 0));
+      for (const id of row) result.set(id, h);
+    }
+
+    return result;
+  }
+
+  async function refit() {
+    const before = needed;
+    await tick();
+    if (!root) return;
+
+    needed = measureRows();
+    let next = current();
+    let changed = false;
+    for (const [block, h] of needed) {
+      const rect = next[block];
+      const previous = before.get(block);
+      if (!rect || !previous || h === rect.h || h === previous) continue;
+
+      // A row with a height of its own keeps it for as long as everything fits.
+      if (previous > rect.h || (previous < rect.h && h < rect.h)) continue;
+
+      next =
+        h > rect.h
+          ? growRow(next, block, h, visible)
+          : level(block, clampGridRect(block, { ...rect, h }, layout), next);
+      changed = true;
+    }
+
+    if (changed) ongridchange(next);
+  }
+
   /** How much a reading shows depends on the turn, so a new block starts tall enough for it. */
-  async function growToContent(block: TrainingBlock, findSlot = false) {
+  async function growToContent(block: TrainingBlock) {
     await tick();
     const rect = base[block];
     const h = contentRows(block);
-    if (!rect || !h || h <= rect.h) return;
-
-    if (findSlot) ongridchange(addGridBlock(current(), block, layout, { w: rect.w, h }));
-    else commit(block, { ...rect, h });
+    if (rect && h && h > rect.h) ongridchange(growRow(current(), block, h, visible));
   }
 
   async function hide(block: TrainingBlock) {
@@ -320,7 +379,7 @@
     if (rect.x === start.x && rect.y === start.y && rect.w === start.w && rect.h === start.h)
       return;
 
-    ongridchange(placeGridBlock({ grid: current(), block, rect, layout }));
+    ongridchange(settle(block, rect));
     announcement = `${panelName(block)}, column ${rect.x + 1}, row ${rect.y + 1}, ${rect.w} columns by ${rect.h} rows.`;
   }
 
@@ -365,7 +424,7 @@
         point.x <= rect.right &&
         point.y >= rect.top &&
         point.y <= rect.bottom;
-      if (!inside || !isHudPart(part)) continue;
+      if (!inside || !isHudPart(part) || part === block) continue;
       if (!best || rect.width * rect.height < best.rect.width * best.rect.height)
         best = { part, rect };
     }
@@ -465,7 +524,16 @@
 
     // The lifted panel follows the pointer while the drop outline snaps to the grid.
     const { block, handle, start } = drag;
-    target = adjustPanel({ block, handle, start, layout, dx: Math.round(dx), dy: Math.round(dy) });
+    const rect = adjustPanel({
+      block,
+      handle,
+      start,
+      layout,
+      dx: Math.round(dx),
+      dy: Math.round(dy)
+    });
+    target =
+      handle === 'move' ? snapToRow({ grid: base, block, rect, blocks: visible, layout }) : rect;
   }
 
   function scrollAtEdge() {
@@ -551,6 +619,15 @@
 
   $effect(() => {
     if (keyboard && (!editing || !visible.includes(keyboard.block))) keyboard = null;
+  });
+
+  $effect(() => {
+    if (!editing) return;
+
+    base;
+    void tick().then(() => {
+      if (root) needed = measureRows();
+    });
   });
 
   $effect(() => {
@@ -681,7 +758,7 @@
   {/if}
   {#each visible as block (block)}
     {@const moving = drag?.block === block && !drag.part}
-    {@const rect = moving && !lifting && target ? target : base[block]}
+    {@const rect = drawn[block]}
     {@const name = panelName(block)}
     {@const card = cards[block]}
     {#if rect}

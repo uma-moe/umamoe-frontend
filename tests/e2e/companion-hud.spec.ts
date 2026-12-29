@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
 import {
+  addBlock,
   editLayout,
   hideBlock,
   hudEditor,
@@ -479,7 +480,7 @@ test('large split values keep their label and bar inside the tile', async ({ pag
     await editor.getByRole('radio', { name: position }).click();
     const fits = await tile.evaluate((el) => {
       const area = el.getBoundingClientRect();
-      return Array.from(el.querySelectorAll('.stat-val,.stat-track,.stat-full-label')).every(
+      return Array.from(el.querySelectorAll('.stat-val,.stat-track,.tile-meta .stat-name')).every(
         (node) => {
           const rect = node.getBoundingClientRect();
           return (
@@ -496,12 +497,59 @@ test('large split values keep their label and bar inside the tile', async ({ pag
   }
 
   await editor.getByRole('checkbox', { name: 'Progress bar' }).uncheck();
-  await editor.getByRole('radio', { name: 'Hidden' }).click();
+  await editor.getByRole('checkbox', { name: 'Full name' }).uncheck();
   await button(page, 'Done').click();
   await page.reload();
   await expect(tile.locator('.stat-val')).toHaveText('782');
-  await expect(tile.locator('.stat-track,.stat-full-label')).toHaveCount(0);
+  await expect(tile.locator('.stat-track,.tile-meta .stat-name')).toHaveCount(0);
   await expect(page.locator('[data-training-block="wit"] .stat-track')).toBeVisible();
+});
+
+test('stats and trainings can show an icon, a short name, a full name or all of them', async ({
+  page
+}) => {
+  await page.setViewportSize({ width: 1799, height: 1209 });
+  const editor = await openPanel(page, 'Training offers');
+  const column = page.locator('[data-training-block="training"] [data-part="offerSpeed"]');
+  const icon = editor.getByRole('checkbox', { name: 'Icon', exact: true });
+  const short = editor.getByRole('checkbox', { name: 'Short name' });
+  const full = editor.getByRole('checkbox', { name: 'Full name' });
+  await expect(column.locator('.offer-name')).toHaveText('SPD');
+  await full.check();
+  await expect(column.locator('.matrix-col-head')).toContainText(/SPD.*Speed/);
+  await short.uncheck();
+  await expect(column.locator('.offer-name')).toHaveText('Speed');
+  await full.uncheck();
+  await expect(column.locator('.offer-name')).toHaveCount(0);
+  await expect(column.locator('.matrix-col-head img')).toBeVisible();
+  await expect(icon).toBeDisabled();
+  // The icons in the stat split are a separate choice.
+  await expect(page.locator('.matrix-stat-chip img').first()).toBeVisible();
+
+  await addBlock(page, 'Speed training');
+  const card = page.locator('[data-training-block="offerSpeed"]');
+  await expect(card.locator('.tile-primary img')).toBeVisible();
+  await expect(card.locator('.offer-name')).toHaveCount(0);
+
+  await addBlock(page, 'Stamina');
+  await selectBlock(page, 'Stamina');
+  await short.check();
+  await full.uncheck();
+  const stamina = page.locator('[data-training-block="stamina"]');
+  await expect(stamina.locator('.tile-meta .stat-name')).toHaveText('STA');
+  await addBlock(page, 'Wit');
+  await selectBlock(page, 'Stamina');
+  await editor.getByRole('button', { name: 'Use for all stats' }).click();
+  await expect(page.locator('[data-training-block="wit"] .tile-meta .stat-name')).toHaveText('WIT');
+
+  await selectBlock(page, 'Turn header');
+  await full.check();
+  const grouped = page.locator('[data-training-block="header"] [data-stat="speed"] .stat-name');
+  await expect(grouped).toHaveText(/SPD\s*Speed/);
+  await button(page, 'Done').click();
+  await page.reload();
+  await expect(grouped).toHaveText(/SPD\s*Speed/, { timeout: 15_000 });
+  await expect(stamina.locator('.tile-meta .stat-name')).toHaveText('STA');
 });
 
 test('skill list spacing, groups and schedule columns can be changed independently', async ({

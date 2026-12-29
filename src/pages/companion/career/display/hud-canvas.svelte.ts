@@ -23,6 +23,8 @@ export interface CanvasSurface {
   toFront: (block: TrainingBlock) => void;
   toBack: (block: TrainingBlock) => void;
   fitHeight: (block: TrainingBlock) => void;
+  /** Keeps parts as tall as their content after a setting changed what they show. */
+  refit: () => void;
 }
 
 export class HudCanvas {

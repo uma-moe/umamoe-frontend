@@ -92,7 +92,8 @@ export function fitTrainingPanel(
 
   if (block !== 'status' && isHudPart(block)) {
     const part = partDefinition(block);
-    const scale = Math.min(width / part.width, height / part.height);
+    // On some turns a reading is a little taller than usual, so leave room before it grows.
+    const scale = Math.min(width / part.width, height / (part.height * 1.1));
     return { compact: false, zoom: Math.max(1, Math.min(4, scale)) };
   }
 

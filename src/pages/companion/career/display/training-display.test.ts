@@ -16,7 +16,7 @@ import {
   saveTrainingDisplay
 } from './training-display';
 import { energyWidget } from '../widgets/widget-example';
-import { resetPanel } from './hud-options';
+import { copyToFamily, resetPanel } from './hud-options';
 import { HUD_PARTS } from './hud-parts';
 import { splitStats } from './training-grid';
 
@@ -324,6 +324,40 @@ describe('Career Helper display', () => {
       hud: { deck: 42, deckNames: true, deckColumns: 7, hideMaxed: 'false' }
     });
     expect(invalid.hud).toEqual(DEFAULT_TRAINING_DISPLAY.hud);
+  });
+
+  it('reads every combination of stat names and keeps one label on the trainings', () => {
+    for (const names of ['short', 'full', 'both', 'hidden']) {
+      const { hud, cards } = readTrainingDisplay({
+        hud: { statNames: names, offerNames: names },
+        cards: { speed: { label: names } }
+      });
+      expect(hud).toMatchObject({ statNames: names, offerNames: names });
+      expect(cards.speed?.label).toBe(names);
+    }
+
+    const unnamed = { offerNames: 'hidden', show: { offerIcons: false } };
+    expect(readTrainingDisplay({ hud: unnamed }).hud.offerNames).toBe('short');
+    expect(readTrainingDisplay({ hud: { show: { trainingIcons: false } } }).hud.show).toMatchObject(
+      { offerIcons: false }
+    );
+  });
+
+  it('copies the settings of one stat or support card to the others', () => {
+    const draft = readTrainingDisplay({
+      cards: { speed: { label: 'both', radius: 8 }, wit: { size: 150 }, card1: { stacked: true } },
+      numbers: {
+        splitStats: { speed: { size: 150, position: 'end' } },
+        slots: { 2: { size: 200 } }
+      }
+    });
+    copyToFamily(draft, 'speed');
+    expect(draft.cards.wit).toEqual({ label: 'both', radius: 8 });
+    expect(draft.numbers.splitStats.wit).toEqual({ size: 150, position: 'end' });
+
+    copyToFamily(draft, 'card1');
+    expect(draft.cards.card6).toEqual({ stacked: true });
+    expect(draft.numbers.slots).toEqual({});
   });
 
   it('copies shared marker preferences once and resets only the chosen panel', () => {

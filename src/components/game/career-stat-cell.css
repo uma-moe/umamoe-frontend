@@ -53,10 +53,8 @@
   flex-wrap: wrap;
 }
 
-.stat-cell.numbers .stat-short-label {
-  display: inline;
+.stat-cell.numbers .stat-name {
   color: var(--bar-color);
-  font-size: var(--font-xs);
 }
 
 .numbers .stat-val {
@@ -101,12 +99,29 @@
   white-space: nowrap;
 }
 
-.stat-short-label {
+.stat-name {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
   font-size: var(--font-xs);
   font-weight: 700;
-  letter-spacing: 0.03em;
   color: var(--color-text-subtle);
   white-space: nowrap;
+}
+
+.stat-name b {
+  font-weight: inherit;
+  letter-spacing: 0.03em;
+}
+
+.stat-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stat-name b + span {
+  font-weight: 600;
+  opacity: 0.8;
 }
 
 .stat-cap-inline {
@@ -245,11 +260,6 @@
   font-size: clamp(12px, calc(var(--font-sm) * var(--stat-scale)), 36cqw);
 }
 
-:global([data-stage-layout='tall']) .stat-short-label,
-:global([data-stage-layout='tall']) .stat-cap-inline {
-  font-size: var(--font-xs);
-}
-
 :global([data-stage-layout='tall']) .stat-safe-tag,
 :global([data-stage-layout='tall']) .stat-overcap-tag {
   font-size: var(--font-xs);
@@ -300,11 +310,24 @@
   font-size: inherit;
 }
 
-.stat-full-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-weight: 700;
+.tile-meta .stat-name {
+  font-size: inherit;
   color: var(--color-text-muted);
+}
+
+/* Stands in for the label row, which a small tile has no room for. */
+.tile-tag {
+  display: none;
+  flex: none;
+  color: var(--bar-color);
+  font-size: clamp(10px, 13cqw, var(--font-xs));
+  font-weight: 700;
+}
+
+.tile-tag .stat-icon-img {
+  display: block;
+  width: clamp(12px, 18cqw, 18px);
+  height: clamp(12px, 18cqw, 18px);
 }
 
 .standalone[data-position='start'] .tile-value {
@@ -357,8 +380,16 @@
     display: none;
   }
 
+  .tile-tag {
+    display: block;
+  }
+
   .stat-cell .tile-value .stat-val {
     font-size: clamp(12px, calc(var(--font-lg) * var(--stat-scale)), min(35cqw, 70cqh));
+  }
+
+  .stat-cell .tile-value:has(.tile-tag) .stat-val {
+    font-size: clamp(12px, calc(var(--font-lg) * var(--stat-scale)), min(26cqw, 70cqh));
   }
 
   .stat-cell .tile-value:has(.stat-preview) .stat-val {
@@ -377,8 +408,14 @@
   }
 }
 
+@container stat-tile (max-width: 56px) {
+  .tile-value .tile-tag {
+    display: none;
+  }
+}
+
 @container cockpit (max-width: 35em) {
-  .stat-icon-img,
+  .stat-cell:not([data-names='hidden']) .stat-icon-img,
   .stat-cap-inline {
     display: none;
   }
@@ -396,7 +433,7 @@
     display: contents;
   }
 
-  .stat-cell:not(.standalone) .stat-short-label,
+  .stat-cell:not(.standalone) .stat-name,
   .stat-cell:not(.standalone) .stat-val {
     grid-column: 1 / -1;
   }
@@ -414,14 +451,21 @@
   }
 }
 
+/* Both names need the room that the cap takes up. */
+@container grouped-stat (max-width: 130px) {
+  .stat-cell[data-names='both']:not(.standalone) .stat-cap-inline {
+    display: none;
+  }
+}
+
 @container grouped-stat (max-width: 90px) {
-  .stat-cell:not(.standalone) .stat-icon-img,
+  .stat-cell:not(.standalone, [data-names='hidden']) .stat-icon-img,
   .stat-cell:not(.standalone) .stat-cap-inline,
   .stat-cell:not(.standalone) .stat-overcap-tag span {
     display: none;
   }
 
-  .stat-cell:not(.standalone) .stat-short-label,
+  .stat-cell:not(.standalone) .stat-name,
   .stat-cell:not(.standalone) .stat-preview,
   .stat-cell:not(.standalone) .stat-rank {
     font-size: clamp(12px, var(--font-xs), 28cqw);

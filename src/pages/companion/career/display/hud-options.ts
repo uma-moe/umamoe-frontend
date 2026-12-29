@@ -1,5 +1,5 @@
 import { isStatBlock, type BuiltInBlock, type TrainingSection } from './training-layout';
-import { cardSlot, isHudPart } from './hud-parts';
+import { cardSlot, familyOf, isHudPart } from './hud-parts';
 import { readTrainingDisplay, type TrainingDisplay, type HudDisplay } from './training-display';
 
 type HudSection = {
@@ -21,7 +21,6 @@ export const HUD_SECTIONS = {
       { value: 'numbers', label: 'Numbers' }
     ],
     readings: [
-      { key: 'statIcons', label: 'Stat icons' },
       { key: 'statRanks', label: 'Ranks' },
       { key: 'statCaps', label: 'Stat caps' },
       { key: 'statChanges', label: 'Projected gains' }
@@ -56,7 +55,7 @@ export const HUD_SECTIONS = {
       { value: 'count', label: 'Count' }
     ],
     readings: [
-      { key: 'trainingIcons', label: 'Stat icons' },
+      { key: 'trainingIcons', label: 'Stat split icons' },
       { key: 'partnerBonds', label: 'Partner bonds' },
       { key: 'evBars', label: 'EV bars' },
       { key: 'hintMarkers', label: 'Hint markers' },
@@ -184,6 +183,30 @@ export function panelOptions(card: TrainingSection) {
   });
 }
 
+/** Gives every stat, training or support card the details, size and style of `block`. */
+export function copyToFamily(draft: TrainingDisplay, block: BuiltInBlock) {
+  for (const part of familyOf(block)?.parts ?? []) {
+    if (part === block) continue;
+
+    const card = draft.cards[block];
+    if (card) draft.cards[part] = { ...card };
+    else delete draft.cards[part];
+
+    const { slots, splitStats } = draft.numbers;
+    const from = cardSlot(block);
+    const to = cardSlot(part);
+    if (from && to) {
+      const style = slots[from];
+      if (style) slots[to] = { ...style };
+      else delete slots[to];
+    } else if (isStatBlock(block) && isStatBlock(part)) {
+      const style = splitStats[block];
+      if (style) splitStats[part] = { ...style };
+      else delete splitStats[part];
+    }
+  }
+}
+
 export function resetPanel(draft: TrainingDisplay, card: BuiltInBlock) {
   const defaults = readTrainingDisplay(null);
   delete draft.cards[card];
@@ -218,6 +241,8 @@ export function resetPanel(draft: TrainingDisplay, card: BuiltInBlock) {
       break;
     case 'header':
       resetReadings('stats');
+      draft.hud.show.statIcons = defaults.hud.show.statIcons;
+      draft.hud.statNames = defaults.hud.statNames;
       draft.hud.stats = defaults.hud.stats;
       draft.header = defaults.header;
       draft.headerOrder = defaults.headerOrder;
@@ -227,6 +252,8 @@ export function resetPanel(draft: TrainingDisplay, card: BuiltInBlock) {
       break;
     case 'training':
       resetReadings('partners');
+      draft.hud.show.offerIcons = defaults.hud.show.offerIcons;
+      draft.hud.offerNames = defaults.hud.offerNames;
       draft.hud.partners = defaults.hud.partners;
       draft.hud.training = defaults.hud.training;
       draft.hud.gains = defaults.hud.gains;

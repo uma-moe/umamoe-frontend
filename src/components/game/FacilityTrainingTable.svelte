@@ -449,6 +449,29 @@
   </button>
 {/snippet}
 
+{#snippet offerIcon(col: CareerFacilityColumn, size: number)}
+  {@const icon = col.icon && statIcon(col.icon)}
+  {#if hud.show.offerIcons && icon && !failedImages.has(icon)}
+    <img
+      src={icon}
+      onerror={() => markImageFailed(icon)}
+      alt=""
+      width={size}
+      height={size}
+      decoding="async"
+    />
+  {/if}
+{/snippet}
+
+{#snippet offerName(col: CareerFacilityColumn)}
+  {@const icon = col.icon && statIcon(col.icon)}
+  {#if hud.offerNames === 'full'}
+    <strong class="offer-name">{col.label}</strong>
+  {:else if hud.offerNames !== 'hidden' || !icon || failedImages.has(icon)}
+    <strong class="offer-name">{col.shortLabel}</strong>
+  {/if}
+{/snippet}
+
 {#snippet stats(col: CareerFacilityColumn)}
   {@const gains = activeGains(col)}
   {#if gains.some((gain) => gain !== 0)}
@@ -696,7 +719,6 @@
 {/snippet}
 
 {#snippet offerCard(col: CareerFacilityColumn)}
-  {@const icon = col.icon && statIcon(col.icon)}
   {@const isHovered = hoveredFacility === col.facilityIndex}
   {@const isSelected = selectedFacility === col.facilityIndex}
   {@const isLive = liveSelectedFacility === col.facilityIndex}
@@ -724,17 +746,8 @@
       onblur={() => onhoverfacility?.(null)}
     >
       <span class="tile-primary">
-        {#if hud.show.trainingIcons && icon && !failedImages.has(icon)}
-          <img
-            src={icon}
-            onerror={() => markImageFailed(icon)}
-            alt=""
-            width="16"
-            height="16"
-            decoding="async"
-          />
-        {/if}
-        <strong class="tile-primary-val">{col.shortLabel}</strong>
+        {@render offerIcon(col, 16)}
+        {@render offerName(col)}
         {#if isLive}
           <span
             class="live-dot"
@@ -744,7 +757,10 @@
       </span>
 
       {#if rows.levels && col.level !== null}
-        <span class="tile-lv">Level {col.level}</span>
+        <span class="tile-lv">{hud.offerNames === 'full' ? 'Lv.' : 'Level '}{col.level}</span>
+      {/if}
+      {#if hud.offerNames === 'both'}
+        <span class="offer-subname">{col.label}</span>
       {/if}
     </button>
     {#if rows.evScore}
@@ -990,7 +1006,6 @@
               {#each shownColumns as col (col.id)}
                 {@const isLive = liveSelectedFacility === col.facilityIndex}
                 {@const isSelected = selectedFacility === col.facilityIndex}
-                {@const icon = col.icon && statIcon(col.icon)}
                 {@const isHovered = hoveredFacility === col.facilityIndex}
                 {@const statVar = statColorVar(col)}
                 <th
@@ -1016,17 +1031,8 @@
                     onclick={() => handleSelectColumn(col.facilityIndex)}
                   >
                     <span class="matrix-col-head">
-                      {#if hud.show.trainingIcons && icon && !failedImages.has(icon)}
-                        <img
-                          src={icon}
-                          onerror={() => markImageFailed(icon)}
-                          alt=""
-                          width="14"
-                          height="14"
-                          decoding="async"
-                        />
-                      {/if}
-                      <span class="matrix-col-label">{col.shortLabel}</span>
+                      {@render offerIcon(col, 14)}
+                      {@render offerName(col)}
                       {#if rows.levels && col.level !== null}
                         <small class="col-level">Lv.{col.level}</small>
                       {/if}
@@ -1036,6 +1042,9 @@
                           title="Selected in game"
                           aria-label="Selected in game"
                         ></span>
+                      {/if}
+                      {#if hud.offerNames === 'both'}
+                        <span class="offer-subname">{col.label}</span>
                       {/if}
                     </span>
                     {#if !rows.evScore && isBestPick(col)}

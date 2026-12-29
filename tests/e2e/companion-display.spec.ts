@@ -1185,6 +1185,66 @@ test('every hidden panel can be recognized and restored from the sidebar', async
   }
 });
 
+test('trainings side by side keep one height', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(sampleTurn);
+  await editLayout(page);
+  for (const name of ['Training offers', 'Support deck']) await hideBlock(page, name);
+  const names = ['Speed', 'Stamina', 'Power', 'Guts', 'Wit'];
+  for (const name of names) await addBlock(page, `${name} training`);
+  const blocks = names.map((name) => page.locator(`[data-training-block="offer${name}"]`));
+  const boxes = () => Promise.all(blocks.map(gridBox));
+  const row = await boxes();
+  expect(new Set(row.map(({ y }) => y)).size).toBe(1);
+  expect(new Set(row.map(({ height }) => height)).size).toBe(1);
+
+  // Nothing in a card is cut off, whichever one has the most to show.
+  for (const block of blocks) {
+    const cut = await block
+      .locator('.offer-col')
+      .evaluate((card) => card.scrollHeight - card.clientHeight);
+    expect(cut).toBeLessThanOrEqual(1);
+  }
+
+  await page.getByRole('button', { name: 'Resize Power training', exact: true }).press('ArrowDown');
+  const taller = (row[0]?.height ?? 0) + 1;
+  await expect
+    .poll(async () => (await boxes()).map(({ height }) => height))
+    .toEqual(names.map(() => taller));
+
+  // A longer label makes every card taller, and a shorter one brings the row back.
+  await selectBlock(page, 'Power training');
+  await openPosition(page);
+  await hudEditor(page).getByRole('button', { name: 'Fit height' }).click();
+  const fitted = (await boxes())[0]?.height ?? 0;
+  const fullName = hudEditor(page).getByRole('checkbox', { name: 'Full name' });
+  await fullName.check();
+  await expect.poll(async () => (await boxes())[0]?.height).toBeGreaterThan(fitted);
+  expect(new Set((await boxes()).map(({ height }) => height)).size).toBe(1);
+  await fullName.uncheck();
+  await expect
+    .poll(async () => (await boxes()).map(({ height }) => height))
+    .toEqual(names.map(() => fitted));
+
+  // Pulled out of the row and dropped a little off, the card snaps back into line.
+  const wit = page.getByRole('button', { name: 'Move Wit training', exact: true });
+  for (let step = 0; step < 5; step++) await wit.press('Shift+ArrowRight');
+  await selectBlock(page, 'Wit training');
+  await setPosition(page, { Height: fitted + 20 });
+  expect((await boxes()).map(({ height }) => height)).toEqual([
+    ...Array(4).fill(fitted),
+    fitted + 20
+  ]);
+  const from = await wit.boundingBox();
+  const guts = await blocks[3]?.boundingBox();
+  if (!from || !guts) throw new Error('Missing training card');
+  await page.mouse.move(from.x + 40, from.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(guts.x + guts.width + 47, guts.y + 66, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(boxes).toEqual(row.map((box) => ({ ...box, height: fitted })));
+});
+
 test('any block can be styled and positioned by numbers', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(sampleTurn);

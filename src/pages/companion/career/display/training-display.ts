@@ -109,6 +109,9 @@ export type SkillImages = Partial<typeof DEFAULT_SKILL_IMAGES>;
 export const TRACK_HEIGHT = { min: 6, max: 22 };
 export const STAT_PARTS = ['statIcons', 'statRanks', 'statCaps', 'statChanges', 'statBar'] as const;
 
+/** The names of a stat that are written out. Its icon has a switch of its own. */
+export type StatNames = 'short' | 'full' | 'both' | 'hidden';
+
 export type PanelHeading = 'full' | 'controls' | 'hidden';
 
 export interface CardPreferences extends SkillImages, BlockStyle {
@@ -119,7 +122,7 @@ export interface CardPreferences extends SkillImages, BlockStyle {
   groupGap?: number;
   trackHeight?: number;
   align?: 'left' | 'center' | 'right';
-  label?: 'full' | 'short' | 'hidden';
+  label?: StatNames;
   statIcons?: boolean;
   statRanks?: boolean;
   statCaps?: boolean;
@@ -144,6 +147,7 @@ const HUD_READINGS = {
   timelineScenario: true,
   timelineFans: true,
   evBars: true,
+  offerIcons: true,
   trainingIcons: true,
   partnerBonds: true,
   hintMarkers: true,
@@ -174,6 +178,9 @@ const HUD_READINGS = {
 
 export interface HudDisplay {
   stats: 'bars' | 'numbers';
+  /** Names in the turn header, and on the trainings. */
+  statNames: StatNames;
+  offerNames: StatNames;
   partners: 'portraits' | 'initials' | 'count';
   deck: 'list' | 'grid' | 'strip';
   deckNames: 'auto' | 'full' | 'hidden';
@@ -187,6 +194,8 @@ export interface HudDisplay {
 
 export const DEFAULT_HUD: HudDisplay = {
   stats: 'bars',
+  statNames: 'short',
+  offerNames: 'short',
   partners: 'portraits',
   deck: 'list',
   deckNames: 'auto',
@@ -540,8 +549,7 @@ function readCards(value: unknown): TrainingCards {
     }
 
     if (isStatBlock(block)) {
-      if (saved.label === 'full' || saved.label === 'short' || saved.label === 'hidden')
-        card.label = saved.label;
+      if (isStatNames(saved.label)) card.label = saved.label;
       for (const key of STAT_PARTS) {
         if (typeof saved[key] === 'boolean') card[key] = saved[key];
       }
@@ -565,6 +573,10 @@ function readFlags<Key extends string>(defaults: Record<Key, boolean>, value: un
   return result;
 }
 
+function isStatNames(value: unknown): value is StatNames {
+  return value === 'short' || value === 'full' || value === 'both' || value === 'hidden';
+}
+
 export function readHud(value: unknown): HudDisplay {
   const saved = isRecord(value) ? value : {};
 
@@ -573,12 +585,18 @@ export function readHud(value: unknown): HudDisplay {
   if (!('deckHints' in readings)) show.deckHints = show.hintMarkers;
   if (!('deckRainbows' in readings)) show.deckRainbows = show.rainbowMarkers;
   if (!('trainingIcons' in readings)) show.trainingIcons = show.statIcons;
+  if (!('offerIcons' in readings)) show.offerIcons = show.trainingIcons;
   if (!('deckIcons' in readings)) show.deckIcons = show.statIcons;
+
+  const offerNames = isStatNames(saved.offerNames) ? saved.offerNames : DEFAULT_HUD.offerNames;
 
   const columns = saved.deckColumns;
 
   return {
     stats: saved.stats === 'numbers' ? saved.stats : DEFAULT_HUD.stats,
+    statNames: isStatNames(saved.statNames) ? saved.statNames : DEFAULT_HUD.statNames,
+    // A training needs something to tell it apart.
+    offerNames: offerNames === 'hidden' && !show.offerIcons ? DEFAULT_HUD.offerNames : offerNames,
     partners:
       saved.partners === 'initials' || saved.partners === 'count'
         ? saved.partners

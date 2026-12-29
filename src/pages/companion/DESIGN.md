@@ -46,6 +46,7 @@ Players pick the main text size in Appearance, from 12 to 20px. The default is 1
 - **One editor.** Every HUD setting lives in the sidebar beside the Career Helper (Widgets, Layouts, Look). Selecting a block replaces the tabs with the settings of that block. Do not add a second window or put a display switch in a live panel by default.
 - **Never cover the HUD.** The sidebar takes width from the page and the HUD zooms down to fit beside it.
 - **Every reading is a part.** List a new reading in `hud-parts.ts`, mark it with `data-part` in its panel and render it by itself in `CareerHelperPanel.svelte`. It then gets a preview in the sidebar and can be dragged out of its panel.
+- **Rows keep one height.** Matching parts that touch side by side share their top and height (`hud-rows.ts`). A part joins the height of its row, and resizing one part resizes the row.
 - **Editing starts from what is on screen.** `measure-grid.ts` reads the automatic layout from the page, so panels stay in place when editing starts.
 - **Settings are visible.** Use switches, sliders, segments and colors with a label. Keep dropdowns for lists that are too long to show.
 - **Settings belong to a layout.** A new setting goes in `training-display.ts` with a reader that falls back to its default, so saved layouts, undo and layout codes carry it.

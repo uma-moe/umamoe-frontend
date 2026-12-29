@@ -6,6 +6,7 @@
   import { CAREER_STAT_KEYS, CAREER_STAT_LABELS } from '@/components/game/career-types';
   import HudNumberEditor from './HudNumberEditor.svelte';
   import InspectorSection from './InspectorSection.svelte';
+  import StatNameEditor from './StatNameEditor.svelte';
   import TrainingLayoutEditor from './TrainingLayoutEditor.svelte';
   import { FAIL_RATE } from './hud-look';
   import {
@@ -55,11 +56,6 @@
     label,
     value: String(index)
   }));
-  const labels = [
-    { value: 'full', label: 'Full' },
-    { value: 'short', label: 'Short' },
-    { value: 'hidden', label: 'Hidden' }
-  ];
   const cardLayouts = [
     { value: 'row', label: 'Row' },
     { value: 'stacked', label: 'Stacked' }
@@ -191,6 +187,11 @@
           {/each}
         </div>
         {@render readings('stats')}
+        <strong>Stat label</strong>
+        <StatNameEditor
+          bind:icon={draft.hud.show.statIcons}
+          bind:names={draft.hud.statNames}
+        />
         <HudNumberEditor
           target="stat"
           bind:numbers={draft.numbers}
@@ -266,6 +267,13 @@
           bind:value={draft.hud.partners}
         />
       </div>
+    </InspectorSection>
+    <InspectorSection title={block === 'training' ? 'Stat label' : 'Stat label on every training'}>
+      <StatNameEditor
+        required
+        bind:icon={draft.hud.show.offerIcons}
+        bind:names={draft.hud.offerNames}
+      />
     </InspectorSection>
     {#if matrix}
       <InspectorSection title="Matrix rows">
@@ -415,19 +423,16 @@
         bind:numbers={draft.numbers}
       />
     </InspectorSection>
+    <InspectorSection title="Stat label">
+      <StatNameEditor
+        bind:icon={
+          () => preferences?.statIcons ?? draft.hud.show.statIcons,
+          (statIcons) => onprefer({ statIcons })
+        }
+        bind:names={() => preferences?.label ?? 'full', (label) => onprefer({ label })}
+      />
+    </InspectorSection>
     <InspectorSection title="Details">
-      <div class="setting">
-        <strong>Label</strong>
-        <SegmentedControl
-          label="Stat label"
-          compact
-          options={labels}
-          value={preferences?.label ?? 'full'}
-          onchange={(label) => {
-            if (label === 'full' || label === 'short' || label === 'hidden') onprefer({ label });
-          }}
-        />
-      </div>
       <div class="checks">
         <Checkbox
           id="stat-bar"

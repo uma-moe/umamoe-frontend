@@ -112,6 +112,17 @@ export function partsOf(panel: TrainingSection): HudPart[] {
   return HUD_PARTS.filter((part) => PARTS[part].panel === panel);
 }
 
+const FAMILIES: { label: string; parts: readonly HudPart[] }[] = [
+  { label: 'stats', parts: CAREER_STAT_KEYS },
+  { label: 'trainings', parts: OFFERS },
+  { label: 'support cards', parts: SUPPORT_CARDS }
+];
+
+/** The parts that show the same thing as `block` for another stat or card. */
+export function familyOf(block: unknown) {
+  return FAMILIES.find(({ parts }) => parts.some((part) => part === block));
+}
+
 export function offerStat(part: HudPart): CareerStatKey | undefined {
   const index = OFFERS.findIndex((offer) => offer === part);
   return CAREER_STAT_KEYS[index];
