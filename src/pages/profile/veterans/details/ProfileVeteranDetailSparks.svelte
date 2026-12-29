@@ -13,6 +13,7 @@
     veteran: ProfileVeteran;
     summary: VeteranUiRecord;
     family: { root: LineageNodeData; branches: LineageBranch[] };
+    showInherited: boolean;
     idPrefix: string;
     source: string;
     section?: HTMLElement;
@@ -22,13 +23,30 @@
     veteran,
     summary,
     family,
+    showInherited,
     idPrefix,
     source = $bindable(),
     section = $bindable()
   }: Props = $props();
 
+  const hasGrandparents = $derived(family.branches.some((branch) => branch.grandparents.length));
+  const combined = $derived(
+    showInherited
+      ? {
+          label: 'Inherited',
+          description: hasGrandparents ? 'P1 + P2 + all grandparents' : 'P1 + P2',
+          title:
+            'Combined stars she inherited for her own training. Her own sparks are not included.'
+        }
+      : {
+          label: 'Combined',
+          description: 'Own + P1 + P2',
+          title: 'Combined stars from this veteran and both parents.'
+        }
+  );
+
   const ownSources = $derived([
-    { value: 'family', label: 'Combined', description: 'Own + P1 + P2' },
+    { value: 'family', label: combined.label, description: combined.description },
     {
       value: 'main',
       label: summary.name,
@@ -75,7 +93,7 @@
 
   const sparks = $derived(
     source === 'family'
-      ? veteranFactorTotals(veteran)
+      ? veteranFactorTotals(veteran, showInherited ? 'ancestry' : 'family')
       : sourceNode
         ? resolveVeteranFactors(sourceNode)
         : []
@@ -89,19 +107,41 @@
     )
   );
 
-  const contributions = $derived(
-    [
-      veteran,
-      ...[10, 20].map((position) =>
-        veteran.succession_chara_array?.find((node) => node.position_id === position)
-      )
-    ].map((node) => {
+  const contributors = $derived.by(() => {
+    const ancestor = (position: number) =>
+      veteran.succession_chara_array?.find((node) => node.position_id === position);
+    const parents = [
+      { label: 'P1', node: ancestor(10) },
+      { label: 'P2', node: ancestor(20) }
+    ];
+    const grandparents = [
+      { label: 'P1 GP1', node: ancestor(11) },
+      { label: 'P1 GP2', node: ancestor(12) },
+      { label: 'P2 GP1', node: ancestor(21) },
+      { label: 'P2 GP2', node: ancestor(22) }
+    ];
+
+    const nodes = showInherited
+      ? [...parents, ...(hasGrandparents ? grandparents : [])]
+      : [{ label: 'Main', node: veteran }, ...parents];
+    return nodes.map(({ label, node }) => {
       const levels = new Map<number, number>();
       for (const factor of node ? resolveVeteranFactors(node) : [])
         levels.set(factor.id, (levels.get(factor.id) ?? 0) + factor.level);
-      return levels;
-    })
-  );
+      return { label, levels };
+    });
+  });
+
+  function contributionText(factor: { id: number; name: string; level: number }): string {
+    if (source !== 'family') return `${factor.name}: ${factor.level} stars.`;
+    const parts = contributors.map(({ label, levels }) => `${label} ${levels.get(factor.id) ?? 0}`);
+    return `${factor.name}: ${factor.level} stars total. ${parts.join(', ')}.`;
+  }
+
+  function ownStars(factorId: number): number {
+    if (source !== 'family' || showInherited) return 0;
+    return contributors[0]?.levels.get(factorId) ?? 0;
+  }
 </script>
 
 <section
@@ -117,11 +157,11 @@
     <p
       class="source-name"
       title={source === 'family'
-        ? 'Combined stars from this veteran and both parents.'
+        ? combined.title
         : selectedSparkSource?.label + ', ' + selectedSparkSource?.description}
     >
       {#if source === 'family'}
-        Own + P1 + P2
+        {combined.description}
       {:else}
         {selectedSparkSource?.label},
         <span>{selectedSparkSource?.description}</span>
@@ -171,19 +211,7 @@
           aria-label={tone + ' sparks'}
         >
           {#each group as factor}
-            {@const contribution =
-              source === 'family'
-                ? factor.name +
-                  ': ' +
-                  factor.level +
-                  ' stars total. Main ' +
-                  (contributions[0]?.get(factor.id) ?? 0) +
-                  ', P1 ' +
-                  (contributions[1]?.get(factor.id) ?? 0) +
-                  ', P2 ' +
-                  (contributions[2]?.get(factor.id) ?? 0) +
-                  '.'
-                : factor.name + ': ' + factor.level + ' stars.'}
+            {@const contribution = contributionText(factor)}
             <span
               class="spark-token"
               role="listitem"
@@ -195,7 +223,7 @@
                 level={factor.level}
                 tone={factor.tone}
                 title={contribution}
-                mainStars={source === 'family' ? (contributions[0]?.get(factor.id) ?? 0) : 0}
+                mainStars={ownStars(factor.id)}
                 compact
               />
             </span>

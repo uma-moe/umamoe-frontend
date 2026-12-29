@@ -34,6 +34,8 @@ export type VeteranSortField =
 export type FactorTone = 'blue' | 'pink' | 'green' | 'white';
 export type AncestorScope = 'parent' | 'grandparent' | 'greatgrandparent';
 export type FactorScope = AncestorScope | 'family' | 'p1' | 'p2';
+/** `ancestry` is what a trainee inherits from: both parents and all four grandparents. */
+export type FactorSource = FactorScope | 'ancestry';
 export interface VeteranFactorFilter {
   factorId: number;
   minLevel: number;
@@ -93,10 +95,11 @@ export interface VeteranDisplayRecord {
 
 const gradeOrder = ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G'];
 const directParentPositions = [10, 20];
-const positions: Record<Exclude<FactorScope, 'parent'>, number[]> = {
+const positions: Record<Exclude<FactorSource, 'parent'>, number[]> = {
   p1: [10],
   p2: [20],
   family: directParentPositions,
+  ancestry: [10, 11, 12, 20, 21, 22],
   grandparent: directParentPositions,
   greatgrandparent: [11, 12, 21, 22]
 };
@@ -153,7 +156,7 @@ export function factorStarSum(veteran: ProfileVeteran, tone: Exclude<FactorTone,
 
 function ancestorNodes(
   veteran: ProfileVeteran,
-  scope: FactorScope
+  scope: FactorSource
 ): Array<ProfileVeteran | SuccessionChara> {
   if (scope === 'parent') return [veteran];
 
@@ -173,7 +176,7 @@ export function veteranFactors(
 
 export function veteranFactorTotals(
   veteran: ProfileVeteran,
-  scope: FactorScope = 'family'
+  scope: FactorSource = 'family'
 ): Array<ResolvedVeteranFactor & { ownStars: number }> {
   const totals = new Map<number, ResolvedVeteranFactor & { ownStars: number }>();
 

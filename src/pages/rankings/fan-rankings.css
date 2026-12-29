@@ -189,7 +189,13 @@
 }
 
 .labels .rated {
-  flex-grow: 1.4;
+  flex: 1.4 0 102px;
+}
+
+.umas .leaderboard :global(.leader-row .rated .rank) {
+  top: 0;
+  width: 34px;
+  height: 34px;
 }
 
 .umas .leaderboard :global(.leader-row .uma) {
@@ -204,6 +210,7 @@
 
 .umas .leaderboard :global(.leader-row dl) {
   margin-right: 0;
+  order: 0;
 }
 
 .umas .leaderboard :global(.leader-row > button) {
@@ -211,32 +218,66 @@
   height: 28px;
 }
 
-@container fans (max-width: 875px) {
-  .umas .columns,
-  .umas .leaderboard {
-    --columns: 48px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3.6fr) 20px;
+@container fans (max-width: 1240px) {
+  .umas .full-label {
+    display: none;
+  }
+  .umas .mobile-label {
+    display: inline;
   }
 }
 
-/* Phones put the stats on a second line, and the heading labels that line only. */
+/* Too narrow for one line: the stats get their own, and the heading labels only that one. */
+@container fans (max-width: 1000px) {
+  .umas .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .umas .toolbar :global(.tabs.compact) {
+    width: 100%;
+  }
+  .umas .toolbar :global(.tabs.compact .tab) {
+    flex: 1;
+  }
+
+  .umas .leaderboard :global(.leader-row .rated .rank) {
+    width: 24px;
+    height: 24px;
+  }
+
+  .umas .columns,
+  .umas .leaderboard {
+    --columns: 64px minmax(0, 1fr) minmax(0, 1fr) 28px;
+  }
+
+  .umas .leaderboard :global(.leader-row) {
+    row-gap: 0;
+  }
+
+  .umas .columns > span {
+    display: none;
+  }
+
+  .umas .labels,
+  .umas .leaderboard :global(.leader-row dl) {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 768px) {
   .umas .columns,
   .umas .leaderboard {
     --columns: 36px minmax(0, 1fr) minmax(0, 1fr);
   }
 
-  .umas .columns > span,
-  .full-label {
-    display: none;
+  .labels .rated,
+  .umas .leaderboard :global(.leader-row .rated) {
+    flex-basis: 52px;
   }
 
-  .mobile-label {
-    display: inline;
-  }
-
-  .umas .labels,
-  .umas .leaderboard :global(.leader-row dl) {
-    grid-column: 1 / -1;
+  .umas .leaderboard :global(.leader-row .rated .rank) {
+    width: 20px;
+    height: 20px;
   }
 
   .umas .leaderboard :global(.leader-row .uma .art) {

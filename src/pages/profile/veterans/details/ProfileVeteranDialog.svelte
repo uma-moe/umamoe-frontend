@@ -19,6 +19,7 @@
     skillCatalog,
     family,
     accountId,
+    showInherited = false,
     open = $bindable(false)
   }: {
     veteran: ProfileVeteran;
@@ -26,6 +27,11 @@
     skillCatalog: Map<number, SkillData>;
     family?: { root: LineageNodeData; branches: LineageBranch[] };
     accountId?: string;
+    /**
+     * Leads with the sparks she inherited for her own training instead of the ones she passes on,
+     * and opens the planner with her as the trainee instead of as a parent.
+     */
+    showInherited?: boolean;
     open?: boolean;
   } = $props();
 
@@ -99,7 +105,7 @@
         'planner_transfer',
         JSON.stringify({
           veteran,
-          veteranPosition: 'p1',
+          veteranPosition: showInherited ? 'target' : 'p1',
           targetCharaId: summary.affinityTarget?.id
         })
       );
@@ -152,6 +158,7 @@
         {races}
         {raceLoading}
         {raceError}
+        {showInherited}
         onplanner={openPlanner}
         onschedule={() => (scheduleOpen = true)}
       />

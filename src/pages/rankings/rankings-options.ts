@@ -36,12 +36,24 @@ export interface RankingsRouteState {
   year: string;
   alltimeSort: string;
   gainsSort: string;
+  umaSort: string;
   cardId?: number;
 }
 
 const rankingTabs: RankingTab[] = ['monthly', 'alltime', 'gains', 'umas'];
 const alltimeSortOptions = ['total_fans', 'total_gain', 'avg_day', 'avg_week', 'avg_month'];
 const gainsSortOptions = ['gain_3d', 'gain_7d', 'gain_30d'];
+
+/** Without a picked outfit, each trainer is ranked by their best uma of the chosen value. */
+export const umaSortOptions = [
+  { value: 'rating', label: 'Rating' },
+  { value: 'effective_sp', label: 'Effective SP' },
+  { value: 'speed', label: 'Speed' },
+  { value: 'stamina', label: 'Stamina' },
+  { value: 'power', label: 'Power' },
+  { value: 'guts', label: 'Guts' },
+  { value: 'wit', label: 'Wit' }
+];
 
 export function readRankingsRouteState(search: string, today = new Date()): RankingsRouteState {
   const query = new URLSearchParams(search);
@@ -72,11 +84,25 @@ export function readRankingsRouteState(search: string, today = new Date()): Rank
   const gainsSort =
     requestedSort && gainsSortOptions.includes(requestedSort) ? requestedSort : 'gain_30d';
 
+  const umaSort =
+    umaSortOptions.find((option) => option.value === requestedSort)?.value ?? 'rating';
+
   const requestedCardId = Number(query.get('uma'));
   const cardId =
     Number.isSafeInteger(requestedCardId) && requestedCardId > 0 ? requestedCardId : undefined;
 
-  return { tab, page, pageSize, search: text, month, year, alltimeSort, gainsSort, cardId };
+  return {
+    tab,
+    page,
+    pageSize,
+    search: text,
+    month,
+    year,
+    alltimeSort,
+    gainsSort,
+    umaSort,
+    cardId
+  };
 }
 
 export function rankingQueryFromState(state: RankingsRouteState): RankingQuery {
@@ -95,7 +121,7 @@ export function rankingQueryFromState(state: RankingsRouteState): RankingQuery {
     case 'gains':
       return { ...query, sortBy: state.gainsSort };
     case 'umas':
-      return { ...query, cardId: state.cardId };
+      return { ...query, sortBy: state.umaSort, cardId: state.cardId };
     default: {
       const unknownTab: never = state.tab;
       throw new Error(`Unknown ranking tab ${String(unknownTab)}`);

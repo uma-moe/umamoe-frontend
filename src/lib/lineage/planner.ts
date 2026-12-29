@@ -332,14 +332,18 @@ export function parsePlannerTransfer(
 
     const position = new Set<string>(BTREE_ORDER).has(requestedPosition) ? requestedPosition : 'p2';
     // Inheritance summaries include ancestors; a node must contain only its own sparks.
-    const sparks = transferSparks(veteran);
+    // A finished trainee keeps her own out, since the planner is about what she inherits.
+    const isTrainee = position === 'target';
+    const sparks = isTrainee ? [] : transferSparks(veteran);
     const node = transferredNode(
       position,
       transferNumber(veteran, 'cardId', 'card_id', 'chara_id'),
       sparks,
-      transferList(veteran, 'win_saddle_id_array').length
-        ? transferList(veteran, 'win_saddle_id_array')
-        : transferList(rawVeteran, 'win_saddle_id_array', 'main_win_saddles'),
+      isTrainee
+        ? []
+        : transferList(veteran, 'win_saddle_id_array').length
+          ? transferList(veteran, 'win_saddle_id_array')
+          : transferList(rawVeteran, 'win_saddle_id_array', 'main_win_saddles'),
       { veteran: transfer.veteran }
     );
 
@@ -353,6 +357,7 @@ export function parsePlannerTransfer(
     );
 
     const childPositions: Partial<Record<PlannerPosition, Record<number, PlannerPosition>>> = {
+      target: { 10: 'p1', 11: 'p1-1', 12: 'p1-2', 20: 'p2', 21: 'p2-1', 22: 'p2-2' },
       p1: { 10: 'p1-1', 20: 'p1-2' },
       p2: { 10: 'p2-1', 20: 'p2-2' }
     };

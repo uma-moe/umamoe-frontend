@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './fixtures/test';
 
-import { mockCharacterCatalog, mockCommunity } from './fixtures/api';
+import { mockAffinity, mockCharacterCatalog, mockCommunity } from './fixtures/api';
 
 async function chooseSelect(page: Page, id: string, option: string): Promise<void> {
   await page.locator(id).click();
@@ -164,14 +164,23 @@ const rankedUma = {
       talent_level: 5,
       factor_info_array: [{ factor_id: 203 }, { factor_id: 1103 }],
       win_saddle_id_array: [10]
-    }
+    },
+    ...[11, 12, 21, 22].map((position_id, index) => ({
+      position_id,
+      card_id: 100201 + index * 100,
+      rank: 10,
+      rarity: 3,
+      talent_level: 2,
+      factor_info_array: [{ factor_id: 102 }],
+      win_saddle_id_array: [11]
+    }))
   ],
   race_results: [7501, 8703, 9401]
 };
 
 test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await mockCommunity(page);
-  await mockCharacterCatalog(page);
+  await mockAffinity(page);
   await page.route('**/api/v4/rankings/umas?*', (route) => {
     const cardId = Number(new URL(route.request().url()).searchParams.get('card_id'));
     const rankings = Array.from({ length: 12 }, (_, index) => ({
@@ -188,7 +197,8 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
       guts: 688,
       wiz: index === 4 ? null : 1_266,
       // Her own unique and an inherited one, which alone costs SP.
-      skills: index === 4 ? null : [1000115, 9000111]
+      skills: index === 4 ? null : [1000115, 9000111],
+      effective_sp: index === 1 ? 4_321 : null
     }));
 
     return route.fulfill({ json: { rankings, total: 12, page: 0, limit: 100, total_pages: 1 } });
@@ -214,10 +224,28 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await expect(firstRow.locator('dd .full-value').first()).toHaveText('23,410');
   await expect(firstRow.getByLabel(/^Rank /)).toBeVisible();
   await expect(firstRow.locator('dd').nth(1)).toHaveText('200');
+  await expect(page.locator('.leader-row').nth(1).locator('dd').nth(1)).toHaveText('4,321');
   await expect(page.locator('.leader-row').nth(4).locator('dd').nth(1)).toHaveText('-');
   await expect(firstRow.locator('.uma strong')).toHaveText('Special Week');
   await expect(page.locator('.leader-row').nth(4).locator('dd').last()).toHaveText('-');
   await expect(page.locator('#ranking-month')).toHaveCount(0);
+
+  // The ad stays above the title instead of separating it from the ranking.
+  const topAd = page.locator('main [data-ad-behavior="rail-alternative"]');
+  const headingBox = await page.getByRole('heading', { level: 1 }).boundingBox();
+  const topAdBox = await topAd.boundingBox();
+  if (topAdBox) expect(topAdBox.y + topAdBox.height).toBeLessThanOrEqual(headingBox!.y);
+
+  const originalViewport = page.viewportSize()!;
+  for (const width of [1440, 1280, 1040, 820]) {
+    await page.setViewportSize({ width, height: 900 });
+    const cutOffValues = await firstRow
+      .locator('dd')
+      .evaluateAll((values) => values.filter((value) => value.scrollWidth > value.clientWidth));
+
+    expect(cutOffValues, `values cut off at ${width}px`).toHaveLength(0);
+  }
+  await page.setViewportSize(originalViewport);
 
   await firstRow.getByRole('button', { name: 'Open Special Week of Rated Trainer 1' }).click();
   await expect(page.getByText('Uma details unavailable', { exact: true })).toBeVisible();
@@ -226,11 +254,38 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   const details = page.getByRole('dialog');
   await expect(details.getByRole('region', { name: 'Learned skill list' })).toBeVisible();
   await expect(details.getByText('Learned skills 3')).toBeVisible();
+  const sparks = details.getByRole('region', { name: 'All inheritance sparks' });
+  await expect(details.getByText('P1 + P2 + all grandparents', { exact: true })).toBeVisible();
+  // Three stars from P1 and two from every grandparent, while her own two are Power.
+  await expect(sparks.getByLabel(/^Speed: 11 stars total\. P1 3, P2 0, P1 GP1 2/)).toBeVisible();
+  await expect(sparks.getByText('Unknown Factor')).toHaveCount(0);
+  await expect(sparks.getByLabel(/^Power/)).toHaveCount(0);
+  await details.getByRole('radio', { name: 'Special Week This veteran' }).check({ force: true });
+  await expect(sparks.getByLabel('Power: 2 stars.')).toBeVisible();
+  await expect(details.getByLabel(/^Main affinity: \d+/)).toBeVisible();
   await expect(details.getByRole('heading', { name: 'Lineage' })).toBeVisible();
   await expect(details.getByRole('link', { name: 'Use as legacy' })).toHaveCount(0);
+  // The planner opens with her as the trainee and her own parents.
+  const plannerPopup = page.waitForEvent('popup');
+  await details.getByRole('button', { name: 'Open Planner' }).click();
+  const planner = await plannerPopup;
+  await expect(planner.getByRole('button', { name: /Target: Special Week/ })).toBeVisible();
+  await expect(planner.getByRole('button', { name: /^Change Parent 1/ })).toBeVisible();
+  await expect(planner.getByRole('button', { name: /^Change Grandparent 1/ })).toBeVisible();
+  await planner.close();
   await page.keyboard.press('Escape');
   await expect(details).toHaveCount(0);
   await expect(page.locator('.leader-row').nth(5).getByRole('button')).toHaveCount(0);
+
+  const sortRequest = page.waitForRequest((request) => request.url().includes('sort_by=stamina'));
+  await page.locator('#ranking-uma-sort').click();
+  await page.getByRole('option', { name: 'Stamina', exact: true }).click();
+  await sortRequest;
+  await expect(page).toHaveURL(/tab=umas&sortBy=stamina$/);
+  await expect(firstRow.locator('.emphasized dt').last()).toHaveText('Stamina');
+  await page.locator('#ranking-uma-sort').click();
+  await page.getByRole('option', { name: 'Rating', exact: true }).click();
+  await expect(page).toHaveURL(/\?tab=umas$/);
 
   await page.getByRole('button', { name: 'Uma: all umas', exact: true }).click();
   const outfitRequest = page.waitForRequest((request) => request.url().includes('card_id='));
