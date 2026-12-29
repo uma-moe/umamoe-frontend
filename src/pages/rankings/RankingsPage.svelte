@@ -10,6 +10,7 @@
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { onMount } from 'svelte';
   import AppPage from '@/layouts/AppPage.svelte';
+  import PageHeading from '@/layouts/PageHeading.svelte';
   import Card from '@/components/cards/Card.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
@@ -273,15 +274,22 @@
 {/snippet}
 <AppPage
   routeId="rankings"
-  actions={$recordsAccess ? navigation : undefined}
   title="Trainer Rankings"
-  description={$recordsAccess
-    ? undefined
-    : 'Monthly, all-time, and recent fan rankings, plus uma ratings.'}
-  compactHeading={$recordsAccess}
+  heading={false}
   width="wide"
-  topAdAboveHeading
 >
+  <!-- Inside the page, so the top ad sits above the title instead of splitting it from the ranking. -->
+  <div class="heading">
+    <PageHeading
+      id="rankings-title"
+      title="Trainer Rankings"
+      description={$recordsAccess
+        ? undefined
+        : 'Monthly, all-time, and recent fan rankings, plus uma ratings.'}
+      compact={$recordsAccess}
+      actions={$recordsAccess ? navigation : undefined}
+    />
+  </div>
   <div
     class="fan-board"
     class:gains={tab === 'gains'}
@@ -474,5 +482,10 @@
 
 <style>
   @import './fan-rankings.css';
+  /* The page already pads and spaces its sections. */
+  .heading {
+    --page-gutter-current: 0px;
+    margin-block: calc(-1 * var(--space-3));
+  }
   @import '@/components/data/table-heading.css';
 </style>
