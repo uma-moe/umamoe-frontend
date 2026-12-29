@@ -36,6 +36,7 @@
   let year = $state(String(today.getFullYear()));
   let alltimeSort = $state('avg_month');
   let gainsSort = $state('gain_30d');
+  let umaSort = $state('rating');
   let cardId = $state<number>();
   let characters = $state.raw(new Map<number, CharacterData>());
   let charactersError = $state('');
@@ -76,12 +77,13 @@
     };
   }
 
-  /** Effective SP is priced here because only the skill catalog knows the costs. */
+  /** Boards from before the workers priced skills come without effective SP, so it is priced here. */
   function statsOf(entry: TrainerRanking): TrainerRanking['stats'] {
     if (entry.cardId === undefined) return entry.stats;
 
     const effectiveSp =
-      entry.skills && skillCatalog.size ? skillPointTotal(skillCatalog, entry.skills) : null;
+      entry.effectiveSp ??
+      (entry.skills && skillCatalog.size ? skillPointTotal(skillCatalog, entry.skills) : null);
     const [rating, ...umaStats] = entry.stats;
     return [
       ...(rating ? [rating] : []),
@@ -147,6 +149,7 @@
           year,
           alltimeSort,
           gainsSort,
+          umaSort,
           cardId
         }),
         refresh
@@ -173,6 +176,7 @@
     year = state.year;
     alltimeSort = state.alltimeSort;
     gainsSort = state.gainsSort;
+    umaSort = state.umaSort;
     cardId = state.cardId;
   }
 
@@ -195,6 +199,7 @@
 
     if (tab === 'alltime') set('sortBy', alltimeSort, 'avg_month');
     else if (tab === 'gains') set('sortBy', gainsSort, 'gain_30d');
+    else if (tab === 'umas') set('sortBy', umaSort, 'rating');
     else url.searchParams.delete('sortBy');
 
     set('uma', tab === 'umas' && cardId !== undefined ? String(cardId) : '', '');
@@ -286,6 +291,7 @@
     bind:year
     bind:alltimeSort
     bind:gainsSort
+    bind:umaSort
     bind:cardId
     {characters}
     {charactersError}

@@ -681,7 +681,7 @@ export const tourSteps: TourStep[] = [
     anchorId: 'rankings-time-controls',
     title: 'Month and Sort Controls',
     content:
-      'These controls change with the active tab. Monthly rankings use month selection, gains views can focus on different movement windows, and uma ratings can show a single uma.',
+      'These controls change with the active tab. Monthly rankings use month selection, gains views can focus on different movement windows, and uma ratings can show a single uma and rank by effective SP or a stat.',
     placement: { xPosition: 'after', yPosition: 'below' },
     asyncStepTimeout: 5000,
     isOptional: true,
