@@ -265,6 +265,15 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await expect(details.getByLabel(/^Main affinity: \d+/)).toBeVisible();
   await expect(details.getByRole('heading', { name: 'Lineage' })).toBeVisible();
   await expect(details.getByRole('link', { name: 'Use as legacy' })).toHaveCount(0);
+  // The planner opens with her as the trainee and her own parents.
+  const plannerPopup = page.waitForEvent('popup');
+  await details.getByRole('button', { name: 'Open Planner' }).click();
+  const planner = await plannerPopup;
+  await expect(planner.getByRole('button', { name: /Target: Special Week/ })).toBeVisible();
+  await expect(planner.getByRole('button', { name: /^Change (Parent|Grandparent)/ })).toHaveCount(
+    6
+  );
+  await planner.close();
   await page.keyboard.press('Escape');
   await expect(details).toHaveCount(0);
   await expect(page.locator('.leader-row').nth(5).getByRole('button')).toHaveCount(0);

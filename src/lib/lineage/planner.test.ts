@@ -229,6 +229,51 @@ describe('Angular lineage planner compatibility', () => {
 
   it('does not create a share state for an empty tree', () =>
     expect(buildShareState(emptyPlannerNodes())).toBeNull());
+  it('places a finished uma as the trainee with all her ancestors', () => {
+    const ancestor = (position_id: number, card_id: number) => ({
+      position_id,
+      card_id,
+      win_saddle_id_array: [position_id],
+      factor_info_array: [{ factor_id: 103 }]
+    });
+    const transfer = parsePlannerTransfer(
+      {
+        veteranPosition: 'target',
+        veteran: {
+          card_id: 100101,
+          win_saddle_id_array: [1],
+          factor_info_array: [{ factor_id: 303 }],
+          succession_chara_array: [
+            ancestor(10, 100201),
+            ancestor(11, 100301),
+            ancestor(12, 100401),
+            ancestor(20, 100501),
+            ancestor(21, 100601),
+            ancestor(22, 100701)
+          ]
+        }
+      },
+      'profile'
+    );
+
+    expect(
+      transfer?.payload.map((node) => [
+        node.position,
+        node.characterId,
+        node.sparks.length,
+        node.manualWinSaddleIds
+      ])
+    ).toEqual([
+      ['target', 100101, 0, []],
+      ['p1', 100201, 1, [10]],
+      ['p1-1', 100301, 1, [11]],
+      ['p1-2', 100401, 1, [12]],
+      ['p2', 100501, 1, [20]],
+      ['p2-1', 100601, 1, [21]],
+      ['p2-2', 100701, 1, [22]]
+    ]);
+  });
+
   it('consumes both Angular and normalized Database planner records', () => {
     const angular = parsePlannerTransfer({
       targetCharaId: 100101,
