@@ -1,5 +1,8 @@
 <script lang="ts">
   import ContentAd from '@/layouts/ads/ContentAd.svelte';
+  import { umaPortrait } from '@/lib/game-assets/art-links';
+  import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
+  import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { onMount } from 'svelte';
   import AppPage from '@/layouts/AppPage.svelte';
@@ -11,9 +14,12 @@
   import Tabs from '@/components/navigation/Tabs.svelte';
   import { communityRepository } from '@/pages/clubs/community-repository';
   import type { PagedResult, RankingTab, TrainerRanking } from '@/pages/clubs/community-types';
+  import type { ProfileVeteran } from '@/pages/profile/profile-repository';
+  import type RankedUmaDialog from './RankedUmaDialog.svelte';
+  import { rankedUmaRepository } from './ranked-uma-repository';
   import RankingsFilters from './RankingsFilters.svelte';
   import RankingsPaginator from './RankingsPaginator.svelte';
-  import { pageSizeOptions, rankingYears, readRankingsRouteState } from './rankings-options';
+  import { rankingQueryFromState, rankingYears, readRankingsRouteState } from './rankings-options';
 
   const today = new Date();
 
@@ -28,6 +34,16 @@
   let year = $state(String(today.getFullYear()));
   let alltimeSort = $state('avg_month');
   let gainsSort = $state('gain_30d');
+  let cardId = $state<number>();
+  let characters = $state.raw(new Map<number, CharacterData>());
+  let charactersError = $state('');
+  let skillCatalog = $state.raw(new Map<number, SkillData>());
+  let openingViewerId = $state<number>();
+  let failedUma = $state<TrainerRanking>();
+  let openedUma = $state.raw<ProfileVeteran>();
+  let umaDialogOpen = $state(false);
+  // Loaded with the first opened uma, since the dialog brings the simulator and lineage code.
+  let UmaDialog = $state.raw<typeof RankedUmaDialog>();
   let page = $state(1);
   let pageSize = $state('100');
 
@@ -35,22 +51,97 @@
   let requestId = 0;
   const years = rankingYears(today);
 
+  async function loadCharacterData(): Promise<void> {
+    charactersError = '';
+    try {
+      characters = await loadCharacters();
+    } catch {
+      charactersError = 'Character data could not be loaded.';
+    }
+  }
+
+  async function loadSkillCatalog(): Promise<void> {
+    if (!skillCatalog.size) skillCatalog = await loadSkills();
+  }
+
+  function rankedUma(id: number) {
+    const character = characters.get(id);
+    return {
+      name: character?.name ?? `Outfit ${id}`,
+      outfit: character?.subtitle,
+      image: umaPortrait(id)
+    };
+  }
+
+  /** Effective SP is priced here because only the skill catalog knows the costs. */
+  function statsOf(entry: TrainerRanking): TrainerRanking['stats'] {
+    if (entry.cardId === undefined) return entry.stats;
+
+    const effectiveSp =
+      entry.skills && skillCatalog.size ? skillPointTotal(skillCatalog, entry.skills) : null;
+    const [rating, ...umaStats] = entry.stats;
+    return [
+      ...(rating ? [rating] : []),
+      {
+        label: 'Effective SP',
+        mobileLabel: 'SP',
+        value: effectiveSp?.toLocaleString() ?? '-',
+        emphasized: true
+      },
+      ...umaStats
+    ];
+  }
+
+  async function openUma(entry: TrainerRanking): Promise<void> {
+    if (entry.cardId === undefined) return;
+
+    openingViewerId = entry.viewerId;
+    failedUma = undefined;
+    try {
+      const [uma, , dialog] = await Promise.all([
+        rankedUmaRepository.load(entry.viewerId, entry.cardId),
+        loadSkillCatalog(),
+        import('./RankedUmaDialog.svelte')
+      ]);
+
+      // Another row or another tab may have been picked while this one loaded.
+      if (openingViewerId !== entry.viewerId) return;
+      UmaDialog = dialog.default;
+      openedUma = uma;
+      umaDialogOpen = true;
+    } catch {
+      if (openingViewerId === entry.viewerId) failedUma = entry;
+    } finally {
+      if (openingViewerId === entry.viewerId) openingViewerId = undefined;
+    }
+  }
+
   async function load(refresh = false): Promise<void> {
+    if (tab === 'umas') {
+      if (!characters.size) void loadCharacterData();
+      // Rows show no effective SP without the catalog; opening an uma retries it.
+      loadSkillCatalog().catch(() => undefined);
+    }
+
     const request = ++requestId;
     loading = true;
     error = '';
     result = undefined;
+    openingViewerId = undefined;
+    failedUma = undefined;
     try {
       const loaded = await communityRepository.rankings(
-        {
+        rankingQueryFromState({
           tab,
-          page: page - 1,
-          pageSize: Number(pageSize),
-          query: committedSearch || undefined,
-          month: Number(month),
-          year: Number(year),
-          sortBy: tab === 'alltime' ? alltimeSort : tab === 'gains' ? gainsSort : undefined
-        },
+          page,
+          pageSize,
+          search: committedSearch,
+          month,
+          year,
+          alltimeSort,
+          gainsSort,
+          cardId
+        }),
         refresh
       );
 
@@ -75,6 +166,7 @@
     year = state.year;
     alltimeSort = state.alltimeSort;
     gainsSort = state.gainsSort;
+    cardId = state.cardId;
   }
 
   function writeQuery(push = true): void {
@@ -89,16 +181,16 @@
     if (tab === 'monthly') {
       set('month', month, String(today.getMonth() + 1));
       set('year', year, String(today.getFullYear()));
-      url.searchParams.delete('sortBy');
     } else {
       url.searchParams.delete('month');
       url.searchParams.delete('year');
-      set(
-        'sortBy',
-        tab === 'alltime' ? alltimeSort : gainsSort,
-        tab === 'alltime' ? 'avg_month' : 'gain_30d'
-      );
     }
+
+    if (tab === 'alltime') set('sortBy', alltimeSort, 'avg_month');
+    else if (tab === 'gains') set('sortBy', gainsSort, 'gain_30d');
+    else url.searchParams.delete('sortBy');
+
+    set('uma', tab === 'umas' && cardId !== undefined ? String(cardId) : '', '');
 
     const target = `${url.pathname}${url.search}`;
     if (push) history.pushState(history.state, '', target);
@@ -163,16 +255,17 @@
 <AppPage
   routeId="rankings"
   title="Trainer Rankings"
-  description="Global trainer fan rankings monthly, all-time, and recent gains."
+  description="Monthly, all-time, and recent fan rankings, plus uma ratings."
   width="wide"
 >
   <div class="ranking-tabs">
     <Tabs
-      label="Ranking period"
+      label="Ranking type"
       items={[
         { id: 'monthly', label: 'Monthly', icon: 'calendar' },
         { id: 'alltime', label: 'All-Time', icon: 'trophy' },
-        { id: 'gains', label: 'Gains', icon: 'trending-up' }
+        { id: 'gains', label: 'Gains', icon: 'trending-up' },
+        { id: 'umas', label: 'Uma Rating', icon: 'star' }
       ]}
       value={tab}
       onchange={selectTab}
@@ -185,6 +278,10 @@
     bind:year
     bind:alltimeSort
     bind:gainsSort
+    bind:cardId
+    {characters}
+    {charactersError}
+    oncharactersretry={() => void loadCharacterData()}
     {years}
     onsearch={changeSearch}
     onfilterchange={changeFilter}
@@ -219,6 +316,21 @@
       <p>No rankings found.</p>
     </div>
   {:else}
+    {#if failedUma}
+      <Banner
+        title="Uma details unavailable"
+        tone="danger"
+      >
+        <p>The uma of {failedUma.name} could not be loaded.</p>
+        <Button
+          variant="secondary"
+          size="sm"
+          onclick={() => failedUma && void openUma(failedUma)}
+        >
+          Retry
+        </Button>
+      </Banner>
+    {/if}
     <section
       use:virtualScroll={{
         items: result.items,
@@ -244,7 +356,10 @@
             name={entry.name}
             group={entry.circleId ? entry.circleName || 'Club' : undefined}
             groupHref={entry.circleId ? `/circles/${entry.circleId}` : undefined}
-            stats={entry.stats}
+            uma={entry.cardId ? rankedUma(entry.cardId) : undefined}
+            stats={statsOf(entry)}
+            onclick={entry.cardId && entry.hasUmaDetails ? () => void openUma(entry) : undefined}
+            opening={openingViewerId === entry.viewerId}
           />{#if index % 20 === 19 && index < result.items.length - 1 && index < 60}
             <ContentAd
               routeId="rankings"
@@ -267,6 +382,14 @@
     onpagesizechange={changeFilter}
   />
 </AppPage>
+{#if openedUma && UmaDialog}
+  <UmaDialog
+    uma={openedUma}
+    {characters}
+    {skillCatalog}
+    bind:open={umaDialogOpen}
+  />
+{/if}
 
 <style>
   .ranking-tabs :global(.tabs) {

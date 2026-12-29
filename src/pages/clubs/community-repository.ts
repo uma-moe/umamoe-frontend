@@ -39,6 +39,14 @@ interface RawRanking {
   rank_avg_day?: number;
   rank_avg_week?: number;
   rank_avg_month?: number;
+  card_id?: number;
+  rank_score?: number;
+  speed?: number | null;
+  stamina?: number | null;
+  power?: number | null;
+  guts?: number | null;
+  wiz?: number | null;
+  skills?: number[] | null;
 }
 
 function compact(value: number | null | undefined, prefix = ''): string {
@@ -101,6 +109,20 @@ function rankingStats(raw: RawRanking, query: RankingQuery): TrainerRanking['sta
     mobileValue: compactMobile ? compact(value, prefix) : undefined,
     emphasized
   });
+
+  if (query.tab === 'umas') {
+    const stat = (label: string, value: number | null | undefined) =>
+      metric(label, value, '', false, false);
+
+    return [
+      { ...metric('Rating', raw.rank_score, '', true, false), rankScore: raw.rank_score },
+      stat('Speed', raw.speed),
+      stat('Stamina', raw.stamina),
+      stat('Power', raw.power),
+      stat('Guts', raw.guts),
+      stat('Wit', raw.wiz)
+    ];
+  }
 
   if (query.tab === 'monthly')
     return [
@@ -239,9 +261,10 @@ export const communityRepository = {
               limit: query.pageSize,
               query: query.query,
               circle_name: query.query,
+              card_id: query.tab === 'umas' ? query.cardId : undefined,
               month: query.tab === 'monthly' ? query.month : undefined,
               year: query.tab === 'monthly' ? query.year : undefined,
-              sort_by: query.tab === 'monthly' ? undefined : query.sortBy
+              sort_by: query.sortBy
             }
           }
         );
@@ -252,6 +275,9 @@ export const communityRepository = {
           name: entry.trainer_name || 'Unknown trainer',
           circleId: entry.circle_id ?? undefined,
           circleName: entry.circle_name ?? undefined,
+          cardId: entry.card_id,
+          hasUmaDetails: entry.speed != null,
+          skills: entry.skills ?? undefined,
           rank: rankingRank(entry, query),
           stats: rankingStats(entry, query)
         }));

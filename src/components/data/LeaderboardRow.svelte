@@ -1,14 +1,26 @@
 <script lang="ts">
   import Icon from '../Icon.svelte';
   import { hoverIntentPreload } from '@/routes/hover-preload';
+  import Spinner from '../feedback/Spinner.svelte';
+  import Artwork from '../game/Artwork.svelte';
+  import RankBadge from '../game/RankBadge.svelte';
 
   interface Stat {
     label: string;
+    mobileLabel?: string;
     value: string;
     mobileValue?: string;
     mobileHidden?: boolean;
     emphasized?: boolean;
     positive?: boolean;
+    /** Rating whose rank icon stands beside the value. */
+    rankScore?: number;
+  }
+
+  interface RankedUma {
+    name: string;
+    outfit?: string;
+    image: string;
   }
 
   interface Props {
@@ -17,13 +29,29 @@
     group?: string;
     groupHref?: string;
     meta?: string;
+    /** The uma this entry ranks, shown beside her trainer. */
+    uma?: RankedUma;
     trend?: number;
     stats: Stat[];
     href?: string;
     onclick?: () => void;
+    /** The details that `onclick` opens are still loading. */
+    opening?: boolean;
   }
 
-  let { rank, name, group, groupHref, meta, trend = 0, stats, href, onclick }: Props = $props();
+  let {
+    rank,
+    name,
+    group,
+    groupHref,
+    meta,
+    uma,
+    trend = 0,
+    stats,
+    href,
+    onclick,
+    opening = false
+  }: Props = $props();
 </script>
 
 <div class="leader-container">
@@ -31,6 +59,8 @@
     class="leader-row"
     class:top-first={rank === 1}
     class:top-third={rank === 3}
+    class:with-uma={uma}
+    class:clickable={onclick}
   >
     <div class="rank">
       <strong>#{rank}</strong>
@@ -77,15 +107,48 @@
         <small>{meta}</small>
       {/if}
     </div>
+    {#if uma}
+      <div
+        class="uma"
+        title={uma.outfit ? `${uma.name}, ${uma.outfit}` : uma.name}
+      >
+        <Artwork
+          src={uma.image}
+          alt=""
+          size="sm"
+          shape="circle"
+        />
+        <span class="uma-copy">
+          <strong>{uma.name}</strong>
+          {#if uma.outfit}
+            <small>{uma.outfit}</small>
+          {/if}
+        </span>
+      </div>
+    {/if}
     <dl>
       {#each stats as stat}
         <div
           class:mobile-hidden={stat.mobileHidden}
           class:emphasized={stat.emphasized}
           class:positive={stat.positive}
+          class:rated={stat.rankScore !== undefined}
         >
-          <dt>{stat.label}</dt>
+          <dt>
+            {#if stat.mobileLabel}
+              <span class="full-value">{stat.label}</span>
+              <span class="mobile-value">{stat.mobileLabel}</span>
+            {:else}
+              {stat.label}
+            {/if}
+          </dt>
           <dd class:muted={stat.value === '-'}>
+            {#if stat.rankScore !== undefined}
+              <RankBadge
+                score={stat.rankScore}
+                size="sm"
+              />
+            {/if}
             <span class="full-value">{stat.value}</span>
             {#if stat.mobileValue !== undefined}
               <span class="mobile-value">
@@ -99,13 +162,19 @@
     {#if onclick}
       <button
         type="button"
-        aria-label={`Open ${name}`}
+        aria-label={uma ? `Open ${uma.name} of ${name}` : `Open ${name}`}
+        aria-busy={opening}
+        disabled={opening}
         {onclick}
       >
-        <Icon
-          name="chevron"
-          size={17}
-        />
+        {#if opening}
+          <Spinner size={17} />
+        {:else}
+          <Icon
+            name="chevron"
+            size={17}
+          />
+        {/if}
       </button>
     {/if}
   </article>
@@ -130,7 +199,7 @@
     display: none;
   }
   @media (max-width: 768px) {
-    dd:has(.mobile-value) .full-value {
+    :is(dt, dd):has(.mobile-value) .full-value {
       display: none;
     }
     .mobile-value {
@@ -206,6 +275,65 @@
   }
   .rank span.negative :global(svg) {
     transform: rotate(90deg);
+  }
+  /* The button covers the whole row, and the club link stays above it. */
+  .clickable {
+    position: relative;
+  }
+  .clickable > button::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  .clickable .group-link {
+    position: relative;
+    z-index: 1;
+  }
+  .clickable > button > :global(svg) {
+    transform: rotate(-90deg);
+  }
+  /* Keeps the columns in line with rows that have the button. */
+  .with-uma:not(.clickable) dl {
+    margin-right: calc(36px + 1rem);
+  }
+  .uma {
+    width: 190px;
+    min-width: 0;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .uma-copy {
+    min-width: 0;
+    display: grid;
+    gap: 1px;
+  }
+  .uma-copy strong,
+  .uma-copy small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .uma-copy strong {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+  .uma-copy small {
+    color: var(--color-text-subtle);
+    font-size: 0.6875rem;
+  }
+  .rated {
+    flex-grow: 1.4;
+  }
+  .rated dd {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rated :global(.rank--sm) {
+    width: 22px;
+    height: 22px;
   }
   .identity {
     min-width: 0;
@@ -324,6 +452,46 @@
       width: 100%;
       justify-content: space-between;
       gap: 0.25rem;
+    }
+    .with-uma .identity {
+      min-width: 0;
+    }
+    .uma {
+      width: auto;
+      max-width: 48%;
+      gap: 6px;
+    }
+    .uma-copy strong {
+      font-size: 0.75rem;
+    }
+    .uma-copy small {
+      display: none;
+    }
+    .uma :global(.art) {
+      width: 28px;
+      height: 28px;
+    }
+    .with-uma dl,
+    .with-uma:not(.clickable) dl {
+      flex-basis: 100%;
+      margin-right: 0;
+    }
+    .rated dd {
+      gap: 3px;
+    }
+    .rated :global(.rank--sm) {
+      width: 18px;
+      height: 18px;
+    }
+    /* The row itself is the touch target. */
+    .clickable > button {
+      position: absolute;
+      inset: 0;
+      width: auto;
+      height: auto;
+    }
+    .clickable > button > :global(*) {
+      display: none;
     }
     dl .mobile-hidden {
       display: none;

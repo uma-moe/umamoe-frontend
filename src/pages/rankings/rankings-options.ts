@@ -36,17 +36,17 @@ export interface RankingsRouteState {
   year: string;
   alltimeSort: string;
   gainsSort: string;
+  cardId?: number;
 }
 
+const rankingTabs: RankingTab[] = ['monthly', 'alltime', 'gains', 'umas'];
 const alltimeSortOptions = ['total_fans', 'total_gain', 'avg_day', 'avg_week', 'avg_month'];
 const gainsSortOptions = ['gain_3d', 'gain_7d', 'gain_30d'];
 
 export function readRankingsRouteState(search: string, today = new Date()): RankingsRouteState {
   const query = new URLSearchParams(search);
   const years = rankingYears(today);
-  const requestedTab = query.get('tab');
-  const tab: RankingTab =
-    requestedTab === 'alltime' || requestedTab === 'gains' ? requestedTab : 'monthly';
+  const tab = rankingTabs.find((candidate) => candidate === query.get('tab')) ?? 'monthly';
 
   const page = Math.max(1, Number(query.get('page') ?? 0) + 1);
   const pageSize = pageSizeOptions.some((option) => option.value === query.get('pageSize'))
@@ -72,23 +72,37 @@ export function readRankingsRouteState(search: string, today = new Date()): Rank
   const gainsSort =
     requestedSort && gainsSortOptions.includes(requestedSort) ? requestedSort : 'gain_30d';
 
-  return { tab, page, pageSize, search: text, month, year, alltimeSort, gainsSort };
+  const requestedCardId = Number(query.get('uma'));
+  const cardId =
+    Number.isSafeInteger(requestedCardId) && requestedCardId > 0 ? requestedCardId : undefined;
+
+  return { tab, page, pageSize, search: text, month, year, alltimeSort, gainsSort, cardId };
 }
 
-export function rankingQueryFromSearch(search: string, today = new Date()): RankingQuery {
-  const state = readRankingsRouteState(search, today);
-  return {
+export function rankingQueryFromState(state: RankingsRouteState): RankingQuery {
+  const query = {
     tab: state.tab,
     page: state.page - 1,
     pageSize: Number(state.pageSize),
-    query: state.search || undefined,
-    month: Number(state.month),
-    year: Number(state.year),
-    sortBy:
-      state.tab === 'alltime'
-        ? state.alltimeSort
-        : state.tab === 'gains'
-          ? state.gainsSort
-          : undefined
+    query: state.search || undefined
   };
+
+  switch (state.tab) {
+    case 'monthly':
+      return { ...query, month: Number(state.month), year: Number(state.year) };
+    case 'alltime':
+      return { ...query, sortBy: state.alltimeSort };
+    case 'gains':
+      return { ...query, sortBy: state.gainsSort };
+    case 'umas':
+      return { ...query, cardId: state.cardId };
+    default: {
+      const unknownTab: never = state.tab;
+      throw new Error(`Unknown ranking tab ${String(unknownTab)}`);
+    }
+  }
+}
+
+export function rankingQueryFromSearch(search: string, today = new Date()): RankingQuery {
+  return rankingQueryFromState(readRankingsRouteState(search, today));
 }

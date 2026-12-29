@@ -63,6 +63,10 @@
             .find((node) => node.id.split(':').pop() === sparkSource)?.id
   );
 
+  const hasAffinity = $derived(
+    Number.isFinite(summary.affinity) || summary.affinityTarget !== undefined
+  );
+
   const stats = $derived((summary.stats ?? []).filter((stat) => stat.id !== 'total'));
   const skills = $derived(
     sortEncodedSkills(skillCatalog, encodedSkills(veteran)).map((id) => ({
@@ -125,17 +129,19 @@
         gradeFirst
       />
     </section>
-    <section
-      class="affinity-overview"
-      aria-label="Veteran affinity"
-    >
-      <h3>
-        Affinity{#if summary.affinityTarget}
-          <small>For {summary.affinityTarget.name}</small>
-        {/if}
-      </h3>
-      <ProfileVeteranAffinity {summary} />
-    </section>
+    {#if hasAffinity}
+      <section
+        class="affinity-overview"
+        aria-label="Veteran affinity"
+      >
+        <h3>
+          Affinity{#if summary.affinityTarget}
+            <small>For {summary.affinityTarget.name}</small>
+          {/if}
+        </h3>
+        <ProfileVeteranAffinity {summary} />
+      </section>
+    {/if}
   </div>
   <ProfileVeteranSupportDeck {veteran} />
   <ProfileVeteranDetailSparks
