@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { HUD_PARTS } from './hud-parts';
 import {
   MAX_GRID_ROWS,
+  addGridBlock,
+  bringPanelToFront,
+  dockPart,
+  gridColumns,
   groupStats,
   hasSplitStats,
   overlappingBlocks,
@@ -8,7 +13,9 @@ import {
   populateTrainingGrid,
   readTrainingGrid,
   retainHiddenBlocks,
-  splitStats
+  sendPanelToBack,
+  splitStats,
+  type TrainingGrid
 } from './training-grid';
 
 const customGrid = {
@@ -63,7 +70,7 @@ describe('Career Helper stat panels', () => {
     const visible = populateTrainingGrid({
       grid: saved,
       rows: [['header'], ['timeline']],
-      stats: ['speed', 'stamina', 'guts', 'wit'],
+      parts: ['speed', 'stamina', 'guts', 'wit'],
       layout: 'wide'
     });
     expect(visible.power).toBeUndefined();
@@ -97,14 +104,62 @@ describe('Career Helper stat panels', () => {
     expect(readTrainingGrid(grouped, 'wide')).toEqual(grouped);
   });
 
-  it('rejects partial stat sets and orphaned reserved header rows on load', () => {
+  it('keeps single stats that stand alone and drops orphaned reserved header rows', () => {
     const split = splitStats(customGrid, 'wide');
     const partial = { ...split };
     delete partial.wit;
 
     expect(hasSplitStats(undefined)).toBe(false);
     expect(hasSplitStats(partial)).toBe(false);
-    expect(readTrainingGrid(partial, 'wide')).toBeUndefined();
+    expect(readTrainingGrid(partial, 'wide')).toEqual(partial);
     expect(readTrainingGrid({ header: split.header }, 'wide')).toBeUndefined();
+  });
+
+  it('returns the reserved header rows with the last stat', () => {
+    const split = splitStats(customGrid, 'wide');
+    const one = ['stamina', 'power', 'guts', 'wit'] as const;
+
+    const last = one.reduce((grid, part) => dockPart(grid, part) ?? {}, split);
+
+    expect(last.speed).toEqual(split.speed && { ...split.speed, layer: expect.any(Number) });
+    expect(dockPart(last, 'speed')?.header).toMatchObject({ ...customGrid.header, layer: 1 });
+  });
+
+  it('separates the remaining stats around one that already stands alone', () => {
+    const alone = addGridBlock(customGrid, 'power', 'wide');
+
+    const split = splitStats(alone, 'wide');
+
+    expect(hasSplitStats(split)).toBe(true);
+    expect(split.power).toMatchObject({ x: alone.power?.x, y: alone.power?.y });
+    expect(split.header).toMatchObject(customGrid.header);
+  });
+});
+
+describe('Career Helper parts', () => {
+  it('places every part in an opening without covering anything', () => {
+    for (const layout of ['wide', 'tall'] as const) {
+      const header = { x: 0, y: 0, w: gridColumns(layout), h: 56 };
+      const grid = HUD_PARTS.reduce<TrainingGrid>(
+        (placed, part) => addGridBlock(placed, part, layout),
+        { header }
+      );
+
+      expect(Object.keys(grid)).toHaveLength(1 + HUD_PARTS.length);
+      expect(overlappingBlocks(grid)).toEqual([]);
+      expect(readTrainingGrid(grid, layout)).toEqual(grid);
+    }
+  });
+
+  it('moves a block behind the others and back', () => {
+    const grid = {
+      deck: { x: 0, y: 0, w: 60, h: 40, layer: 1 },
+      energy: { x: 0, y: 0, w: 40, h: 12, layer: 2 }
+    };
+
+    const behind = sendPanelToBack(grid, 'energy');
+
+    expect(overlappingBlocks(behind)).toEqual(['energy', 'deck']);
+    expect(overlappingBlocks(bringPanelToFront(behind, 'energy'))).toEqual(['deck', 'energy']);
   });
 });

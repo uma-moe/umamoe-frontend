@@ -1080,7 +1080,7 @@
   .scenario-head h3 {
     margin: 0;
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
   }
@@ -1149,7 +1149,7 @@
   }
 
   .gm-goddess-lv {
-    font-weight: 800;
+    font-weight: 700;
     color: var(--color-text);
     flex: none;
   }
@@ -1220,7 +1220,7 @@
 
   .gm-race-cd strong {
     color: var(--color-text);
-    font-weight: 750;
+    font-weight: 700;
   }
 
   .gm-view-switch {
@@ -1429,7 +1429,7 @@
     position: absolute;
     top: calc(100% + 1px);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     line-height: 1;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
@@ -1486,7 +1486,7 @@
 
   .gm-slot-count {
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text-muted);
     flex: none;
   }
@@ -1520,7 +1520,7 @@
 
   .gm-plan-target {
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1.15;
     white-space: nowrap;
   }
@@ -1583,7 +1583,7 @@
 
   .gm-mini-x2 {
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     color: var(--accent-warning);
   }
 
@@ -1656,7 +1656,7 @@
 
   .gm-sim-heading {
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text-subtle);
   }
 
@@ -1701,7 +1701,7 @@
     gap: 2px;
     flex: none;
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
   }
 
@@ -1847,7 +1847,7 @@
 
   .ura-fac-item strong {
     color: var(--color-text);
-    font-weight: 750;
+    font-weight: 700;
   }
 
   .flat-metrics {
@@ -1877,7 +1877,7 @@
 
   .flat-metric strong {
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
   }
 
@@ -2020,6 +2020,6 @@
   .token-val {
     text-align: right;
     color: var(--color-text);
-    font-weight: 750;
+    font-weight: 700;
   }
 </style>

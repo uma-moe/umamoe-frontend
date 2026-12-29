@@ -26,11 +26,12 @@
     eventBondPreview?: ReadonlyMap<number, number> | null;
     deckBonuses?: CareerDeckBonuses | null;
     akikawaFanFest?: CareerAkikawaFanFest | null;
-    editingSlot?: number;
-    oneditpartner?: (slot: number) => void;
     onhidemaxedchange?: (hide: boolean) => void;
     onhoverpartner?: (slot: number | null) => void;
     onselectpartner?: (slot: number | null) => void;
+    /** Leaves out the heading and empty message, for cards and staff that stand alone. */
+    bare?: boolean;
+    withoutSlots?: ReadonlySet<number>;
   }
 
   let {
@@ -43,14 +44,13 @@
     eventBondPreview = null,
     deckBonuses = null,
     akikawaFanFest = null,
-    editingSlot,
-    oneditpartner,
     onhidemaxedchange,
     onhoverpartner,
-    onselectpartner
+    onselectpartner,
+    bare = false,
+    withoutSlots
   }: Props = $props();
 
-  let deckList = $state<HTMLDivElement>();
   const hideMaxed = $derived(hud.hideMaxed);
   const failedIcons = new SvelteSet<string>();
   const visiblePartners = $derived(
@@ -58,7 +58,9 @@
   );
 
   const allDeckCards = $derived(partners.filter((partner) => !partner.isSpecialNpc));
-  const deckCards = $derived(visiblePartners.filter((partner) => !partner.isSpecialNpc));
+  const deckCards = $derived(
+    visiblePartners.filter((partner) => !partner.isSpecialNpc && !withoutSlots?.has(partner.slot))
+  );
   const largestBond = $derived.by(() => {
     if (!hud.show.bondValues) return 1;
     let size = 100;
@@ -175,16 +177,6 @@
 
     return { destroy: () => observer.disconnect() };
   }
-
-  $effect(() => {
-    if (!editingSlot || !deckList) return;
-    hud.deck;
-    hud.deckColumns;
-
-    deckList
-      .querySelector('.deck-row-btn.editing')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  });
 </script>
 
 {#snippet partnerName(partner: CareerDeckPartner)}
@@ -221,46 +213,50 @@
   class="deck-section"
   class:grid={hud.deck === 'grid'}
   class:strip={hud.deck === 'strip'}
+  class:bare
   class:full-names={hud.deckNames === 'full'}
   style:--deck-columns={hud.deckColumns || undefined}
   aria-label="Support deck, bonds, and chain progression"
 >
-  <header class="deck-head hud-panel-head">
-    <h3>Support Deck</h3>
-    <div class="deck-head-right">
-      {#if hud.show.deckBonuses && deckBonuses?.hasMasterData}
-        <span
-          class="deck-bonuses"
-          title={deckBonuses.nextRaceBreakpoint
-            ? `Deck Race Bonus +${deckBonuses.raceBonusPct}% (need +${deckBonuses.nextRaceBreakpoint.deficitPct}% for ${deckBonuses.nextRaceBreakpoint.targetPct}%: ${deckBonuses.nextRaceBreakpoint.benefit}). Fan Bonus +${deckBonuses.fanBonusPct}%.`
-            : `Deck Race Bonus +${deckBonuses.raceBonusPct}%, Fan Bonus +${deckBonuses.fanBonusPct}%`}
-        >
-          Race +{deckBonuses.raceBonusPct}% / Fan +{deckBonuses.fanBonusPct}%
-        </span>
-      {/if}
-      {#if maxedCount > 0}
-        <div class="deck-maxed-btn">
-          <Button
-            variant="secondary"
-            size="sm"
-            onclick={() => onhidemaxedchange?.(!hideMaxed)}
+  {#if !bare}
+    <header class="deck-head hud-panel-head">
+      <h3>Support Deck</h3>
+      <div class="deck-head-right">
+        {#if hud.show.deckBonuses && deckBonuses?.hasMasterData}
+          <span
+            class="deck-bonuses"
+            title={deckBonuses.nextRaceBreakpoint
+              ? `Deck Race Bonus +${deckBonuses.raceBonusPct}% (need +${deckBonuses.nextRaceBreakpoint.deficitPct}% for ${deckBonuses.nextRaceBreakpoint.targetPct}%: ${deckBonuses.nextRaceBreakpoint.benefit}). Fan Bonus +${deckBonuses.fanBonusPct}%.`
+              : `Deck Race Bonus +${deckBonuses.raceBonusPct}%, Fan Bonus +${deckBonuses.fanBonusPct}%`}
           >
-            {hideMaxed ? `All (${partners.length})` : `Hide 100 (${maxedCount})`}
-          </Button>
-        </div>
-      {/if}
-    </div>
-  </header>
+            Race +{deckBonuses.raceBonusPct}% / Fan +{deckBonuses.fanBonusPct}%
+          </span>
+        {/if}
+        {#if maxedCount > 0}
+          <div class="deck-maxed-btn">
+            <Button
+              variant="secondary"
+              size="sm"
+              onclick={() => onhidemaxedchange?.(!hideMaxed)}
+            >
+              {hideMaxed ? `All (${partners.length})` : `Hide 100 (${maxedCount})`}
+            </Button>
+          </div>
+        {/if}
+      </div>
+    </header>
+  {/if}
 
   {#if deckCards.length === 0}
-    <p class="deck-empty">
-      {allDeckCards.length > 0 && hideMaxed
-        ? 'All support cards have reached 100 bond.'
-        : 'No support cards in this snapshot yet.'}
-    </p>
+    {#if !bare && !withoutSlots?.size}
+      <p class="deck-empty">
+        {allDeckCards.length > 0 && hideMaxed
+          ? 'All support cards have reached 100 bond.'
+          : 'No support cards in this snapshot yet.'}
+      </p>
+    {/if}
   {:else}
     <div
-      bind:this={deckList}
       class="deck-list"
       style:--largest-bond={largestBond}
       class:fixed={hud.deckColumns > 0}
@@ -316,6 +312,7 @@
         {@const chainSteps = Array.from({ length: chainTotal }, (_, idx) => idx)}
         <div
           class="deck-row"
+          data-part={`card${partner.slot}`}
           class:is-rainbow={activeRainbow}
           class:is-active-fac={isActiveFac}
           class:is-pinned={isPinned}
@@ -326,18 +323,11 @@
             type="button"
             class="deck-row-btn"
             class:large-bond={hud.show.bondValues && bondStyle.size > 175}
-            class:editing={editingSlot === partner.slot}
-            aria-label={oneditpartner ? `Edit ${partner.name} bond` : undefined}
-            aria-pressed={oneditpartner ? undefined : isPinned}
-            title={oneditpartner
-              ? `Edit ${partner.name} bond`
-              : `${partner.name}${partner.hintGainPerHit && partner.hintGainPerHit > 1 ? ` (Hint +${partner.hintGainPerHit} Lv per trigger)` : ''}. Click to pin hints.`}
+            aria-pressed={isPinned}
+            title={`${partner.name}${partner.hintGainPerHit && partner.hintGainPerHit > 1 ? ` (Hint +${partner.hintGainPerHit} Lv per trigger)` : ''}. Click to pin hints.`}
             onmouseenter={() => onhoverpartner?.(partner.slot)}
             onmouseleave={() => onhoverpartner?.(null)}
-            onclick={() => {
-              if (oneditpartner) oneditpartner(partner.slot);
-              else onselectpartner?.(isPinned ? null : partner.slot);
-            }}
+            onclick={() => onselectpartner?.(isPinned ? null : partner.slot)}
           >
             {#if hud.show.bondValues && bondStyle.position === 'start'}
               {@render bondAmount(partner, bondStyle)}
@@ -508,6 +498,7 @@
 
   {#if hud.show.staff && staffCards.length > 0}
     <div
+      data-part="staff"
       class="deck-staff-list"
       role="list"
       aria-label="Scenario and staff supports"
@@ -671,6 +662,7 @@
     {@const fanDeficit = Math.max(0, akikawaFanFest.fanTarget - akikawaFanFest.fans)}
     {@const bondDeficit = Math.max(0, akikawaFanFest.bondTarget - akikawaFanFest.bond)}
     <div
+      data-part="fanFest"
       class="deck-fanfest-foot"
       title={`Senior Apr Early Fan Fest (${akikawaFanFest.isDirt ? 'Dirt' : 'Turf'}): ${akikawaFanFest.fans.toLocaleString('en-US')} / ${akikawaFanFest.fanTarget.toLocaleString('en-US')} fans, Akikawa bond ${akikawaFanFest.bond}/${akikawaFanFest.bondTarget}`}
     >
@@ -710,6 +702,10 @@
     min-width: 0;
   }
 
+  .bare :is(.deck-staff-list, .deck-fanfest-foot) {
+    border: 0;
+  }
+
   .deck-head {
     justify-content: space-between;
     flex-wrap: wrap;
@@ -719,7 +715,7 @@
   .deck-head h3 {
     margin: 0;
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
   }
@@ -780,12 +776,12 @@
     border-bottom: 0;
   }
 
-  .deck-row.is-rainbow {
+  :global(:where([data-highlight='all'])) .deck-row.is-rainbow {
     background: color-mix(in srgb, var(--bond-rainbow, #ffad1e) 8%, transparent);
   }
 
   .deck-row.is-active-fac {
-    background: color-mix(in srgb, #22c55e 9%, transparent);
+    background: color-mix(in srgb, var(--hud-good) 9%, transparent);
   }
 
   .deck-row.is-pinned {
@@ -921,11 +917,6 @@
     }
   }
 
-  .deck-row-btn.editing {
-    outline: 2px solid var(--color-accent);
-    outline-offset: -2px;
-  }
-
   .deck-slot {
     font-weight: 700;
     color: var(--text-secondary);
@@ -967,7 +958,7 @@
     background: var(--accent-error);
     color: #ffffff;
     font-size: var(--font-xs);
-    font-weight: 900;
+    font-weight: 700;
     line-height: 1;
     pointer-events: none;
   }
@@ -1074,7 +1065,7 @@
     background: var(--surface-3);
     color: var(--color-text-muted);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     white-space: nowrap;
   }
 
@@ -1084,7 +1075,7 @@
   }
 
   .deck-fac-chip.is-active {
-    background: color-mix(in srgb, #22c55e 22%, var(--surface-3));
+    background: color-mix(in srgb, var(--hud-good) 22%, var(--surface-3));
     color: var(--color-text);
   }
 
@@ -1118,7 +1109,7 @@
 
   .deck-bond-num {
     font-size: calc(var(--font-sm) * var(--bond-scale, 1));
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1;
     min-width: 22px;
     text-align: right;
@@ -1174,20 +1165,15 @@
   }
 
   .staff-target-tag.is-ok {
-    color: #4ade80;
+    color: var(--hud-good);
   }
-
-  :global(:root[data-theme='light']) .staff-target-tag.is-ok {
-    color: #15803d;
-  }
-
   .deck-gain-tag {
     padding: 0 3px;
     border-radius: var(--radius-xs);
-    background: rgb(34 197 94 / 0.16);
-    color: #4ade80;
+    background: color-mix(in srgb, var(--hud-good) 16%, transparent);
+    color: var(--hud-good);
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1.25;
     flex: none;
   }
@@ -1208,7 +1194,7 @@
     background: var(--color-danger-soft);
     color: var(--accent-error);
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1.25;
     flex: none;
   }
@@ -1253,11 +1239,11 @@
   .fanfest-bar-fill {
     display: block;
     height: 100%;
-    background: #f59e0b;
+    background: var(--hud-warn);
   }
 
   .fanfest-bar-fill.is-ok {
-    background: #22c55e;
+    background: var(--hud-good);
   }
 
   .fanfest-foot-metrics {
@@ -1269,18 +1255,10 @@
   }
 
   .fanfest-foot-metrics .is-warn {
-    color: #fbbf24;
+    color: var(--hud-warn);
   }
 
   .fanfest-foot-metrics .is-ok {
-    color: #4ade80;
-  }
-
-  :global(:root[data-theme='light']) .fanfest-foot-metrics .is-warn {
-    color: #b45309;
-  }
-
-  :global(:root[data-theme='light']) .fanfest-foot-metrics .is-ok {
-    color: #15803d;
+    color: var(--hud-good);
   }
 </style>

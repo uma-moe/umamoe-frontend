@@ -11,6 +11,8 @@
   } from '@/pages/companion/career/career-planner';
   import {
     DEFAULT_TURN_HEADER_DISPLAY,
+    type HeaderOrder,
+    type HeaderVital,
     type TurnHeaderDisplay
   } from '@/pages/companion/career/display/training-display';
   import EnergyBar from './EnergyBar.svelte';
@@ -18,6 +20,8 @@
   import MoodBadge from './MoodBadge.svelte';
   import RankBadge from './RankBadge.svelte';
   import type { CareerConditionBadge, CareerLivePaceJudge, CareerStatKey } from './career-types';
+
+  type HeaderReading = HeaderVital | 'calendar' | 'mood' | 'conditions' | 'advisory';
 
   interface Props {
     ratingStyle: NumberStyle;
@@ -52,11 +56,15 @@
     advisories?: CareerAdvisory[];
     isSample?: boolean;
     display?: TurnHeaderDisplay;
+    order: HeaderOrder;
     actions?: Snippet;
+    /** Draws one reading without the rest of the header. */
+    only?: HeaderReading;
   }
 
   let {
     ratingStyle,
+    order,
     traineeName,
     scenarioName,
     showTurn,
@@ -84,7 +92,8 @@
     livePaceJudge,
     advisories = [],
     display = DEFAULT_TURN_HEADER_DISPLAY,
-    actions
+    actions,
+    only
   }: Props = $props();
 
   const showVitalBars = $derived(display.energy || display.rating);
@@ -291,96 +300,26 @@
   const cleanCalendar = $derived(calendarLabel.replace(' (Pre-Debut)', ''));
 </script>
 
-<section
-  class="cockpit-hero"
-  aria-label={showStats ? 'Live career status and stats' : 'Live career status'}
->
-  <div class="hero-status-bar">
-    <div class="hero-status-left">
-      <span
-        class="hero-quiet-cal"
-        title={`${traineeName} (${cleanCalendar}, ${scenarioName})`}
+{#snippet vital(key: HeaderVital)}
+  {#if key === 'energy'}
+    {#if display.energy}
+      <div
+        data-part="energy"
+        class="vital-cell vital-energy"
+        title={`Energy ${energy} / ${maxEnergy}`}
       >
-        {cleanCalendar}
-      </span>
-      {#if display.mood}
-        <MoodBadge
-          {mood}
-          compact
+        <EnergyBar
+          current={energy}
+          max={maxEnergy}
+          projectedDelta={projectedEnergyDelta}
+          thick
         />
-      {/if}
-      {#if !showVitalBars}
-        {@render skillPointsAndFans()}
-      {/if}
-      {#if display.conditions && orderedConditions.length > 0}
-        <div
-          class="hero-conditions"
-          aria-label="Active career conditions"
-        >
-          {#each orderedConditions as cond (cond.id)}
-            {@const pres = conditionPresentation(cond)}
-            <span
-              class={`cond-chip cond-chip--${pres.kind}`}
-              title={pres.tooltip}
-            >
-              {#if pres.useSpIcon}
-                <img
-                  class="cond-chip-img"
-                  src={SKILL_POINTS_ICON}
-                  alt=""
-                  width="12"
-                  height="12"
-                  decoding="async"
-                />
-              {:else if pres.icon}
-                <Icon
-                  name={pres.icon}
-                  size={11}
-                />
-              {/if}
-              <span>{cond.label}</span>
-              {#if pres.hint}
-                <small class="cond-chip-hint">{pres.hint}</small>
-              {/if}
-            </span>
-          {/each}
-        </div>
-      {/if}
-    </div>
-
-    <div class="hero-status-right">
-      {#if display.endingBonus && endingBonus && endingBonus.rawPerStat > 0}
-        <span
-          class="hero-ending-tag"
-          title={`Estimated career ending bonus per stat: +${endingBonus.rawPerStat} raw${endingBreakdownSummary ? ` (${endingBreakdownSummary})` : ''}.`}
-        >
-          End +{endingBonus.rawPerStat}
-        </span>
-      {/if}
-      {#if display.paceBadge && livePaceJudge}
-        <span
-          class="stat-pace"
-          data-tier={livePaceJudge.tier}
-          title={livePaceJudge.detail}
-        >
-          <span class="sr-only">{livePaceJudge.detail}</span>
-          <span aria-hidden="true">Stats P{livePaceJudge.parsePct}</span>
-        </span>
-      {/if}
-      {#if showTurn}
-        <span class="hero-turn-tag">T{turn}/{maxTurns}</span>
-      {/if}
-      {#if actions}
-        <div class="hero-actions">
-          {@render actions()}
-        </div>
-      {/if}
-    </div>
-  </div>
-
-  {#snippet skillPointsAndFans()}
+      </div>
+    {/if}
+  {:else if key === 'skillPoints'}
     {#if display.skillPoints}
       <div
+        data-part="skillPoints"
         class="vital-cell metric-item metric-sp"
         title={projectedSpDelta !== null && projectedSpDelta !== 0
           ? `Unspent skill points (preview ${projectedSpDelta > 0 ? `+${projectedSpDelta}` : projectedSpDelta})`
@@ -410,9 +349,10 @@
         </strong>
       </div>
     {/if}
-
+  {:else if key === 'fans'}
     {#if display.fans}
       <div
+        data-part="fans"
         class="vital-cell metric-item metric-fans"
         title={`Fans: ${fans.toLocaleString('en-US')} (${wins}W / ${races}R)`}
       >
@@ -428,118 +368,250 @@
         </strong>
       </div>
     {/if}
-  {/snippet}
-
-  {#if showVitalBars}
-    <div class="hero-vitals-band">
-      {#if display.energy}
-        <div
-          class="vital-cell vital-energy"
-          title={`Energy ${energy} / ${maxEnergy}`}
-        >
-          <EnergyBar
-            current={energy}
-            max={maxEnergy}
-            projectedDelta={projectedEnergyDelta}
-            thick
-          />
-        </div>
-      {/if}
-
-      {@render skillPointsAndFans()}
-
-      {#if display.rating}
-        <div
-          class="vital-cell rating-block"
-          class:fill={!display.energy}
-          title={ratingTooltip}
-        >
-          <div class="rating-top-line">
-            {#if displayScore > 0}
-              <RankBadge
-                score={displayScore}
-                size="sm"
-              />
-            {/if}
-            <div class="rating-scores">
-              <div
-                class="rating-head-row"
-                class:stacked={ratingStyle.position !== 'inline'}
-                class:below={ratingStyle.position === 'end'}
-                class:enlarged={ratingStyle.size > 100}
+  {:else}
+    {#if display.rating}
+      <div
+        data-part="rating"
+        class="vital-cell rating-block"
+        class:fill={!display.energy}
+        title={ratingTooltip}
+      >
+        <div class="rating-top-line">
+          {#if displayScore > 0}
+            <RankBadge
+              score={displayScore}
+              size="sm"
+            />
+          {/if}
+          <div class="rating-scores">
+            <div
+              class="rating-head-row"
+              class:stacked={ratingStyle.position !== 'inline'}
+              class:below={ratingStyle.position === 'end'}
+              class:enlarged={ratingStyle.size > 100}
+            >
+              <strong
+                class="rating-floor"
+                style:--score-scale={ratingStyle.size / 100}
+                class:is-gain={effectiveHoverDelta > 0}
+                class:is-loss={effectiveHoverDelta < 0}
               >
-                <strong
-                  class="rating-floor"
-                  style:--score-scale={ratingStyle.size / 100}
-                  class:is-gain={effectiveHoverDelta > 0}
-                  class:is-loss={effectiveHoverDelta < 0}
-                >
-                  {displayScore.toLocaleString('en-US')}
-                </strong>
-                {#if displayProgress?.nextRankLabel}
-                  <span
-                    class="rating-to-next"
-                    class:is-gain={effectiveHoverDelta > 0}
-                  >
-                    <span>+{displayProgress.pointsToNext.toLocaleString('en-US')} to</span>
-                    <RankBadge
-                      label={displayProgress.nextRankLabel}
-                      size="xs"
-                    />
-                  </span>
-                {/if}
-              </div>
+                {displayScore.toLocaleString('en-US')}
+              </strong>
               {#if displayProgress?.nextRankLabel}
-                <div class="rating-progress-row">
-                  <span class="rating-bar">
-                    {#if ratingPreviewFillPct > ratingBaseFillPct}
-                      <span
-                        class="rating-bar-preview"
-                        style:left={`${ratingBaseFillPct}%`}
-                        style:width={`${ratingPreviewFillPct - ratingBaseFillPct}%`}
-                      ></span>
-                    {/if}
-                    <span
-                      class="rating-bar-fill"
-                      style:width={`${ratingBaseFillPct}%`}
-                    ></span>
-                  </span>
-                </div>
+                <span
+                  class="rating-to-next"
+                  class:is-gain={effectiveHoverDelta > 0}
+                >
+                  <span>+{displayProgress.pointsToNext.toLocaleString('en-US')} to</span>
+                  <RankBadge
+                    label={displayProgress.nextRankLabel}
+                    size="xs"
+                  />
+                </span>
               {/if}
             </div>
+            {#if displayProgress?.nextRankLabel}
+              <div class="rating-progress-row">
+                <span class="rating-bar">
+                  {#if ratingPreviewFillPct > ratingBaseFillPct}
+                    <span
+                      class="rating-bar-preview"
+                      style:left={`${ratingBaseFillPct}%`}
+                      style:width={`${ratingPreviewFillPct - ratingBaseFillPct}%`}
+                    ></span>
+                  {/if}
+                  <span
+                    class="rating-bar-fill"
+                    style:width={`${ratingBaseFillPct}%`}
+                  ></span>
+                </span>
+              </div>
+            {/if}
           </div>
         </div>
-      {/if}
-    </div>
+      </div>
+    {/if}
   {/if}
+{/snippet}
 
-  {#if showStats}
-    <div
-      class="stats-strip"
-      role="group"
-      aria-label={display.endingBonus
-        ? 'Current trainee stats and career ending cap buffer'
-        : 'Current trainee stats'}
-    >
-      {#each stats as key (key)}
-        {@render statCell(key)}
-      {/each}
-    </div>
-  {/if}
+{#snippet conditionList()}
+  <div
+    data-part="conditions"
+    class="hero-conditions"
+    aria-label="Active career conditions"
+  >
+    {#each orderedConditions as cond (cond.id)}
+      {@const pres = conditionPresentation(cond)}
+      <span
+        class={`cond-chip cond-chip--${pres.kind}`}
+        title={pres.tooltip}
+      >
+        {#if pres.useSpIcon}
+          <img
+            class="cond-chip-img"
+            src={SKILL_POINTS_ICON}
+            alt=""
+            width="12"
+            height="12"
+            decoding="async"
+          />
+        {:else if pres.icon}
+          <Icon
+            name={pres.icon}
+            size={11}
+          />
+        {/if}
+        <span>{cond.label}</span>
+        {#if pres.hint}
+          <small class="cond-chip-hint">{pres.hint}</small>
+        {/if}
+      </span>
+    {/each}
+  </div>
+{/snippet}
 
-  {#if display.advisory && topAdvisory}
-    <div
-      class={`hero-advisory-bar hero-advisory-bar--${topAdvisory.tone}`}
-      title={topAdvisory.text}
-    >
-      <Icon
-        name={topAdvisory.tone === 'warning' ? 'warning' : 'star'}
-        size={12}
+{#snippet advice(item: CareerAdvisory)}
+  <div
+    data-part="advisory"
+    class={`hero-advisory-bar hero-advisory-bar--${item.tone}`}
+    title={item.text}
+  >
+    <Icon
+      name={item.tone === 'warning' ? 'warning' : 'star'}
+      size={12}
+    />
+    <span class="hero-advisory-text">{item.text}</span>
+  </div>
+{/snippet}
+
+{#if only}
+  <section
+    class="cockpit-hero reading"
+    aria-label={`Live career ${only}`}
+  >
+    {#if only === 'calendar'}
+      <div class="calendar-reading">
+        <strong>{cleanCalendar}</strong>
+        <span>T{turn}/{maxTurns}</span>
+      </div>
+    {:else if only === 'mood'}
+      <MoodBadge
+        {mood}
+        compact
       />
-      <span class="hero-advisory-text">{topAdvisory.text}</span>
+    {:else if only === 'conditions'}
+      {#if orderedConditions.length}
+        {@render conditionList()}
+      {:else}
+        <span class="empty-reading">No conditions</span>
+      {/if}
+    {:else if only === 'advisory'}
+      {#if topAdvisory}
+        {@render advice(topAdvisory)}
+      {:else}
+        <span class="empty-reading">No training advice</span>
+      {/if}
+    {:else}
+      <div class="hero-vitals-band">
+        {@render vital(only)}
+      </div>
+    {/if}
+  </section>
+{:else}
+  <section
+    class="cockpit-hero"
+    aria-label={showStats ? 'Live career status and stats' : 'Live career status'}
+  >
+    <div class="hero-status-bar">
+      <div class="hero-status-left">
+        {#if display.calendar}
+          <span
+            data-part="calendar"
+            class="hero-quiet-cal"
+            title={`${traineeName} (${cleanCalendar}, ${scenarioName})`}
+          >
+            {cleanCalendar}
+          </span>
+        {/if}
+        {#if display.mood}
+          <span data-part="mood">
+            <MoodBadge
+              {mood}
+              compact
+            />
+          </span>
+        {/if}
+        {#if !showVitalBars}
+          {@render vital('skillPoints')}
+          {@render vital('fans')}
+        {/if}
+        {#if display.conditions && orderedConditions.length > 0}
+          {@render conditionList()}
+        {/if}
+      </div>
+
+      <div class="hero-status-right">
+        {#if display.endingBonus && endingBonus && endingBonus.rawPerStat > 0}
+          <span
+            class="hero-ending-tag"
+            title={`Estimated career ending bonus per stat: +${endingBonus.rawPerStat} raw${endingBreakdownSummary ? ` (${endingBreakdownSummary})` : ''}.`}
+          >
+            End +{endingBonus.rawPerStat}
+          </span>
+        {/if}
+        {#if display.paceBadge && livePaceJudge}
+          <span
+            class="stat-pace"
+            data-tier={livePaceJudge.tier}
+            title={livePaceJudge.detail}
+          >
+            <span class="sr-only">{livePaceJudge.detail}</span>
+            <span aria-hidden="true">Stats P{livePaceJudge.parsePct}</span>
+          </span>
+        {/if}
+        {#if showTurn && display.calendar}
+          <span class="hero-turn-tag">T{turn}/{maxTurns}</span>
+        {/if}
+        {#if actions}
+          <div class="hero-actions">
+            {@render actions()}
+          </div>
+        {/if}
+      </div>
     </div>
-  {/if}
-</section>
+
+    {#each order.bands as band (band)}
+      {#if band === 'vitals'}
+        {#if showVitalBars}
+          <div class="hero-vitals-band">
+            {#each order.vitals as key (key)}
+              {@render vital(key)}
+            {/each}
+          </div>
+        {/if}
+      {:else if band === 'stats'}
+        {#if showStats}
+          <div
+            class="stats-strip"
+            role="group"
+            aria-label={display.endingBonus
+              ? 'Current trainee stats and career ending cap buffer'
+              : 'Current trainee stats'}
+          >
+            {#each stats as key (key)}
+              {@render statCell(key)}
+            {/each}
+          </div>
+        {/if}
+      {:else}
+        {#if display.advisory && topAdvisory}
+          {@render advice(topAdvisory)}
+        {/if}
+      {/if}
+    {/each}
+  </section>
+{/if}
 
 <style>
   @import './career-turn-header.css';

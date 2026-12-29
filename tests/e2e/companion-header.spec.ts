@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockOwnerProfile, mockResources } from './fixtures/api';
+import { hudEditor } from './fixtures/hud-editor';
 
 test.beforeEach(async ({ page }) => {
   await mockAdvertising(page);
@@ -41,15 +42,14 @@ test('Companion navigation stays full size above the scrolling layout editor', a
   expect(await bar.boundingBox()).toEqual(before);
   await expect(bar.getByRole('button', { name: 'Appearance' })).toBeInViewport();
 
-  const toolbar = page.locator('.layout-toolbar');
-  const gap = await toolbar.evaluate((node) => {
+  const gap = await hudEditor(page).evaluate((node) => {
     const header = document.querySelector('.companion-chrome-bar');
     if (!header) throw new Error('Missing Companion navigation');
 
     return node.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
   });
   expect(gap).toBeGreaterThanOrEqual(-1);
-  await toolbar.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 });
 
 test('all sections remain reachable while reading long pages at the narrowest width', async ({

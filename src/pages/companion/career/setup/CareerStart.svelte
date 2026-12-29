@@ -35,6 +35,8 @@
     onCustomize?: (plan: SetupUmaRecord, step: SetupStepId) => void;
     onUse?: (plan: SetupUmaRecord) => void;
     onCancel?: () => void;
+    /** The page already shows the title beside its own actions. */
+    hideTitle?: boolean;
   }
 
   let {
@@ -51,7 +53,8 @@
     liveScenarioId = null,
     onCustomize,
     onUse,
-    onCancel
+    onCancel,
+    hideTitle = false
   }: Props = $props();
 
   let draft = $state<Priorities>({ runGoal: 'run', style: null, skills: null });
@@ -86,7 +89,9 @@
   class="career-start"
   aria-label="New career"
 >
-  <h2>New career</h2>
+  {#if !hideTitle}
+    <h2>New career</h2>
+  {/if}
   <RunPriorities
     plan={draft}
     {lists}

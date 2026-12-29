@@ -1,12 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
+import { hideBlock, openEditorTab, selectBlock } from './fixtures/hud-editor';
 
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true });
 }
 
 async function editWidgets(page: Page) {
-  await button(page, 'Widgets').click();
+  await openEditorTab(page, 'Widgets');
 
   await button(page, 'Edit Energy gauge').click();
   const dialog = page.getByRole('dialog', { name: 'Custom widgets' });
@@ -74,17 +75,20 @@ test('hiding, editing and deleting widgets respect layout cancellation', async (
   await button(page, 'Done').click();
 
   await button(page, 'Edit layout').click();
-  await button(page, 'Hide Energy gauge').click();
+  await hideBlock(page, 'Energy gauge');
   await expect(tile).toBeHidden();
-  await button(page, 'Widgets').click();
+  await openEditorTab(page, 'Widgets');
   await button(page, 'Add Energy gauge').click();
   await expect(tile).toBeVisible();
 
-  const editor = await editWidgets(page);
+  await selectBlock(page, 'Energy gauge');
+  await button(page, 'Edit code').click();
+  const editor = page.getByRole('dialog', { name: 'Custom widgets' });
   await editor.getByLabel('Widget name').fill('Energy left');
   await button(page, 'Apply changes').click();
   await expect(button(page, 'Move Energy left')).toBeVisible();
-  await button(page, 'Customize Energy left').click();
+  await selectBlock(page, 'Energy left');
+  await button(page, 'Edit code').click();
   await button(page, 'Delete widget').click();
   await button(page, 'Remove').click();
   await expect(tile).toBeHidden();
@@ -92,7 +96,7 @@ test('hiding, editing and deleting widgets respect layout cancellation', async (
 
   await expect(tile.locator('iframe')).toHaveAttribute('title', 'Energy gauge');
   await button(page, 'Edit layout').click();
-  await button(page, 'Widgets').click();
+  await openEditorTab(page, 'Widgets');
   await button(page, 'New widget').click();
   await button(page, 'Add widget').click();
   await expect(page.locator('[data-training-block="widget2"]')).toBeVisible();
@@ -179,23 +183,23 @@ test('saved widgets only render local styles after a reload', async ({ page }) =
 
 test('a saved widget can be placed again by dragging from the library', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 960 });
-  await button(page, 'Widgets').click();
+  await openEditorTab(page, 'Widgets');
   await button(page, 'Add Skill budget').press('Enter');
   const tile = page.locator('[data-training-block="widget1"]');
   await expect(tile.frameLocator('iframe').locator('body')).toContainText('540 SP');
 
-  await button(page, 'Hide Skill budget').click();
+  await hideBlock(page, 'Skill budget');
   await button(page, 'Done').click();
   await page.reload();
   await expect(tile).toHaveCount(0);
 
   await button(page, 'Edit layout').click();
-  await button(page, 'Widgets').click();
+  await openEditorTab(page, 'Widgets');
   const saved = button(page, 'Add Skill budget');
   await saved.hover();
   await page.mouse.down();
-  await page.mouse.move(260, 450, { steps: 10 });
-  const drop = page.locator('.drop-preview');
+  await page.mouse.move(760, 450, { steps: 10 });
+  const drop = page.locator('[data-grid-drop]');
   await expect(drop).toBeVisible();
   const destination = await drop.boundingBox();
   await page.mouse.up();
@@ -221,19 +225,17 @@ test('each example renders live data and creates a separate editable copy', asyn
   ] as const;
 
   for (const [name, text] of examples) {
-    await button(page, 'Widgets').click();
+    await openEditorTab(page, 'Widgets');
     await button(page, 'Add ' + name).click();
     const frame = page.frameLocator('iframe[title="' + name + '"]');
     await expect(frame.locator('body')).toContainText(text);
   }
 
-  await button(page, 'Widgets').click();
+  await openEditorTab(page, 'Widgets');
   await button(page, 'Edit Energy gauge 2').click();
   await page.getByLabel('Widget name').fill('Gauge copy');
   await button(page, 'Add widget').click();
   await expect(page.locator('.widget-viewport iframe')).toHaveCount(6);
-  await button(page, 'Widgets').click();
-  await expect(page.getByText('All six slots', { exact: false })).toBeVisible();
   await button(page, 'Cancel').click();
   await expect(page.locator('.widget-viewport iframe')).toHaveCount(0);
 });

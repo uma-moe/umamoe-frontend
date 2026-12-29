@@ -1,10 +1,7 @@
-import {
-  CAREER_STAT_KEYS,
-  CAREER_STAT_LABELS,
-  type CareerStatKey
-} from '@/components/game/career-types';
+import { CAREER_STAT_KEYS, type CareerStatKey } from '@/components/game/career-types';
 import type { CompanionStageLayout } from '../../companion-scale';
 import { WIDGET_IDS, type WidgetId } from '../widgets/widget';
+import { HUD_PARTS, partDefinition, type HudPart } from './hud-parts';
 
 export const DEFAULT_TRAINING_ORDER = [
   'header',
@@ -20,15 +17,19 @@ export const DEFAULT_TRAINING_ORDER = [
 ] as const;
 
 export type TrainingSection = (typeof DEFAULT_TRAINING_ORDER)[number];
-export type BuiltInBlock = TrainingSection | CareerStatKey;
+export type BuiltInBlock = TrainingSection | HudPart;
 export type TrainingBlock = BuiltInBlock | WidgetId;
-export const TRAINING_BLOCKS = [...DEFAULT_TRAINING_ORDER, ...CAREER_STAT_KEYS, ...WIDGET_IDS];
+export const TRAINING_BLOCKS = [...DEFAULT_TRAINING_ORDER, ...HUD_PARTS, ...WIDGET_IDS];
 
 export function isStatBlock(block: TrainingBlock): block is CareerStatKey {
   return CAREER_STAT_KEYS.some((key) => key === block);
 }
 
-export const TRAINING_BLOCK_LABELS: Record<BuiltInBlock, string> = {
+export function isSection(block: unknown): block is TrainingSection {
+  return DEFAULT_TRAINING_ORDER.some((section) => section === block);
+}
+
+const SECTION_LABELS: Record<TrainingSection, string> = {
   header: 'Turn header',
   timeline: 'Timeline',
   setup: 'Active setup',
@@ -38,13 +39,12 @@ export const TRAINING_BLOCK_LABELS: Record<BuiltInBlock, string> = {
   deck: 'Support deck',
   scenario: 'Scenario',
   details: 'Goals and pace',
-  footer: 'Footer',
-  speed: CAREER_STAT_LABELS.speed.full,
-  stamina: CAREER_STAT_LABELS.stamina.full,
-  power: CAREER_STAT_LABELS.power.full,
-  guts: CAREER_STAT_LABELS.guts.full,
-  wit: CAREER_STAT_LABELS.wit.full
+  footer: 'Footer'
 };
+
+export function blockLabel(block: BuiltInBlock): string {
+  return isSection(block) ? SECTION_LABELS[block] : partDefinition(block).label;
+}
 
 export function readTrainingOrder(value: unknown): TrainingSection[] {
   return readOrder(value, DEFAULT_TRAINING_ORDER);

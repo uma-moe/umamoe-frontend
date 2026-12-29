@@ -42,7 +42,7 @@
 
 .spark-kpi-cell strong {
   font-size: var(--font-sm);
-  font-weight: 750;
+  font-weight: 700;
   color: var(--color-text);
   white-space: nowrap;
   overflow: hidden;
@@ -121,7 +121,7 @@
 
 .spark-stat-val {
   font-size: var(--font-xs);
-  font-weight: 750;
+  font-weight: 700;
   color: var(--color-text);
   white-space: nowrap;
 }
@@ -273,7 +273,7 @@
   padding: 1px 4px;
   border-radius: var(--radius-xs);
   font-size: var(--font-xs);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.1;
 }
 

@@ -638,7 +638,7 @@
   aria-label="Pre-Career preparation"
 >
   <header>
-    <h2>Career Helper</h2>
+    <h2>{quickStart ? 'New career' : 'Career Helper'}</h2>
     {#if onOpenCareerSetup}
       <Button
         size="sm"
@@ -665,6 +665,7 @@
   {/if}
   {#if quickStart}
     <CareerStart
+      hideTitle
       {region}
       {scenarios}
       {library}

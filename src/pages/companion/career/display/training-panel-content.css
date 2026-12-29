@@ -111,3 +111,22 @@ button:focus-visible {
   outline: 1px solid var(--accent-primary);
   outline-offset: -2px;
 }
+
+.part {
+  justify-content: safe center;
+}
+
+.part[data-align='center'] {
+  align-items: center;
+  text-align: center;
+}
+
+.part[data-align='right'] {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.part[data-align='center'] > :global(*),
+.part[data-align='right'] > :global(*) {
+  max-width: 100%;
+}

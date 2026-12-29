@@ -44,6 +44,7 @@
   const showCaps = $derived(preferences?.statCaps ?? hud.show.statCaps);
   const showRank = $derived(preferences?.statRanks ?? hud.show.statRanks);
   const showIcon = $derived(preferences?.statIcons ?? hud.show.statIcons);
+  const names = $derived(standalone ? (preferences?.label ?? 'full') : hud.statNames);
   const delta = $derived(showGains ? (projectedRawDelta ?? projectedDelta ?? 0) : 0);
   const numbers = $derived(!(preferences?.statBar ?? hud.stats === 'bars'));
   const signedDelta = $derived(delta > 0 ? `+${delta}` : String(delta));
@@ -85,10 +86,11 @@
 
 <div
   class="stat-cell"
+  data-part={standalone ? undefined : bar.key}
   class:standalone
   class:show-gains={showGains}
   data-align={preferences?.align ?? 'left'}
-  data-label={preferences?.label ?? 'full'}
+  data-names={names}
   data-position={numberStyle.position}
   class:numbers
   class:large-value={numberStyle.size > 130}
@@ -163,18 +165,38 @@
       <span class="stat-cap-inline">/{bar.cap}</span>
     {/if}
   {/snippet}
+  {#snippet statName()}
+    {#if names !== 'hidden' || (showIcon && statIconFailed)}
+      <span class="stat-name">
+        {#if names !== 'full'}
+          <b>{bar.shortLabel}</b>
+        {/if}
+        {#if names !== 'short'}
+          <span>{label}</span>
+        {/if}
+      </span>
+    {/if}
+  {/snippet}
   {#if standalone}
     <div class="tile-meta">
       {@render statIconImage()}
-      {#if preferences?.label !== 'hidden'}
-        <span class="stat-full-label">
-          {preferences?.label === 'short' ? bar.shortLabel : label}
-        </span>
-      {/if}
+      {@render statName()}
       {@render rankImage()}
       {@render cap()}
     </div>
     <div class="tile-value">
+      {#if showIcon || names !== 'hidden'}
+        <span
+          class="tile-tag"
+          aria-hidden="true"
+        >
+          {#if showIcon && !statIconFailed}
+            {@render statIconImage()}
+          {:else}
+            {bar.shortLabel}
+          {/if}
+        </span>
+      {/if}
       <strong
         class="stat-val"
         class:separate={numberStyle.position !== 'inline'}
@@ -190,7 +212,7 @@
     <div class="stat-cell-row">
       <span class="stat-cell-left">
         {#if numbers}
-          <span class="stat-short-label">{bar.shortLabel}</span>
+          {@render statName()}
         {/if}
         {@render statIconImage()}
         {#if numberStyle.position === 'inline'}
@@ -231,7 +253,7 @@
     {#if !numbers || showCaps || overSafeCap || nearSafeCap}
       <div class="stat-cell-foot">
         {#if !numbers && !overSafeCap && !nearSafeCap}
-          <span class="stat-short-label">{bar.shortLabel}</span>
+          {@render statName()}
         {/if}
         {@render cap()}
       </div>

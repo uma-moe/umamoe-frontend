@@ -1,0 +1,45 @@
+.controls :global(.checkbox) {
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 6px;
+  min-height: 28px;
+}
+
+.controls :global(.checkbox .box) {
+  width: 18px;
+  height: 18px;
+}
+
+.controls :global(.checkbox strong) {
+  font-size: var(--font-sm);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.controls {
+  --slider-label-width: 6.4em;
+  font-size: var(--font-sm);
+}
+
+.controls :global(.ui-button) {
+  min-height: var(--control-height);
+  height: var(--control-height);
+  padding: 0 10px;
+}
+
+@container sidebar (max-width: 17em) {
+  .controls :global(.field.inline:not(.without-label)) {
+    grid-template-columns: minmax(0, 1fr) 4.5ch;
+  }
+
+  .controls :global(.field.inline:not(.without-label) .slider-wrap) {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 22px;
+    margin-inline: 7px;
+  }
+
+  .controls :global(.field.inline:not(.without-label) output) {
+    grid-column: 2;
+  }
+}

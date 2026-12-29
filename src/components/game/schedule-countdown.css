@@ -109,7 +109,7 @@
   background: var(--surface-3);
   color: var(--color-text-muted);
   font-size: var(--font-xs);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.1;
   text-align: center;
   flex: none;
@@ -138,7 +138,7 @@
   background: var(--surface-3);
   color: var(--color-text-muted);
   font-size: var(--font-xs);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.1;
   text-align: center;
   flex: none;
@@ -223,7 +223,7 @@
 .fan-warn {
   font-size: var(--font-xs);
   color: var(--accent-error);
-  font-weight: 750;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -233,7 +233,7 @@
   background: var(--color-warning-soft);
   color: var(--accent-warning);
   font-size: var(--font-xs);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .grade-pill.has-spark {

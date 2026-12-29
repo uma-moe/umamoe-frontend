@@ -15,16 +15,24 @@
     TEXT_WEIGHT_STYLES,
     type CompanionText
   } from './appearance/appearance';
-  import { hasSplitStats, type TrainingGrid } from './career/display/training-grid';
-  import TrainingDisplayDialog from './career/display/TrainingDisplayDialog.svelte';
-  import { isStatBlock, type BuiltInBlock } from './career/display/training-layout';
-  import WidgetLibrary from './career/widgets/WidgetLibrary.svelte';
-  import { setWidgetDrop } from './career/widgets/widget-drop';
-  import type { HudWidget, WidgetId } from './career/widgets/widget';
+  import { groupStats, splitStats } from './career/display/training-grid';
+  import type { TrainingBlock } from './career/display/training-layout';
+  import {
+    readEditorTab,
+    type EditorTab,
+    type LayoutEditSource
+  } from './career/display/editor-tabs';
+  import { LayoutHistory } from './career/display/layout-history.svelte';
+  import LayoutsEditor from './career/display/LayoutsEditor.svelte';
+  import HudPalette from './career/display/HudPalette.svelte';
+  import HudSidebar from './career/display/HudSidebar.svelte';
+  import BlockInspector from './career/display/BlockInspector.svelte';
+  import { HudCanvas, setHudCanvas } from './career/display/hud-canvas.svelte';
+  import LookEditor from './career/display/LookEditor.svelte';
+  import { isWidgetId, type HudWidget, type WidgetId } from './career/widgets/widget';
   import {
     loadTrainingDisplay,
     readTrainingDisplay,
-    resetTrainingLayout,
     withLayoutFit,
     saveTrainingDisplay,
     updateWidgets,
@@ -123,10 +131,13 @@
   let editingLayout = $state(false);
   let previewingLayout = $state(false);
   let displayDraft = $state<TrainingDisplay | null>(null);
-  let displayTarget = $state<BuiltInBlock | 'panels'>();
-  let bondSlot = $state(0);
-  let slotNames = $state<string[]>([]);
-  let widgetPreview = $state.raw<{ getData: () => string; id?: WidgetId } | null>(null);
+  let editorTab = $state<EditorTab>('widgets');
+  let editSource = $state.raw<LayoutEditSource | null>(null);
+  let selectedBlock = $state<TrainingBlock>();
+  let sidebarWidth = $state(0);
+  let bodyWidth = $state(1000);
+  let editOnOpen = $state(false);
+  let widgetInEditor = $state.raw<{ id?: WidgetId }>({});
   let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
   let pipOpening = $state(false);
@@ -135,7 +146,9 @@
   let pipHandle: { close: () => void } | null = null;
   let pageUnmounted = false;
 
-  setWidgetDrop({});
+  const layoutHistory = new LayoutHistory();
+  const canvas = new HudCanvas();
+  setHudCanvas(canvas);
   const session = new CompanionBridgeSession();
   const umapyon = new UmapyonConnection(session);
   const heightStabilizer = createStageHeightStabilizer(900);
@@ -173,23 +186,27 @@
     editingLayout = false;
     previewingLayout = false;
     displayDraft = null;
-    displayTarget = undefined;
-    slotNames = [];
-    widgetPreview = null;
+    editSource = null;
+    selectedBlock = undefined;
+    sidebarWidth = 0;
   }
 
-  function toggleLayoutEditing() {
-    if (displayDraft) {
-      saveDisplay(readTrainingDisplay(displayDraft));
-      return;
-    }
-
+  function editLayout(source: LayoutEditSource) {
     editingHeights = {
       ...trainingDisplay.fitHeights,
       [stageLayout]: layoutFitHeight ?? stageNaturalHeight
     };
     displayDraft = readTrainingDisplay(trainingDisplay);
+    layoutHistory.start(JSON.stringify(displayDraft));
+    editSource = source;
+    editorTab = 'widgets';
+    widgetInEditor = {};
+    editOnOpen = false;
     editingLayout = true;
+  }
+
+  function saveLayout() {
+    if (displayDraft) saveDisplay(readTrainingDisplay(displayDraft));
   }
 
   function updateLayout(next: TrainingDisplay) {
@@ -201,60 +218,83 @@
     displayDraft = withLayoutFit(next, stageLayout, layoutFitHeight ?? stageNaturalHeight);
   }
 
-  function resetLayout() {
-    if (displayDraft) displayDraft = resetTrainingLayout(displayDraft, stageLayout);
+  function selectBlock(block: TrainingBlock | undefined) {
+    selectedBlock = block;
+    if (!block) editorTab = 'widgets';
   }
 
-  function selectPanel(target: BuiltInBlock | 'panels', slot = 0) {
-    widgetPreview = null;
-    displayTarget = target;
-    bondSlot = slot;
+  function arrangeStats(apart: boolean) {
+    const grid = displayDraft?.grids[stageLayout];
+    const placed = canvas.surface?.placed ?? [];
+    if (!displayDraft) return;
+
+    const current = { ...grid };
+    for (const block of placed) {
+      const rect = canvas.surface?.rect(block);
+      if (rect) current[block] = { ...current[block], ...rect };
+    }
+
+    const next = {
+      ...displayDraft.grids,
+      [stageLayout]: apart ? splitStats(current, stageLayout) : groupStats(current)
+    };
+    updateLayout({ ...displayDraft, grids: next });
   }
 
-  function customizeTraining({
-    target,
-    names,
-    slot
-  }: {
-    target?: BuiltInBlock;
-    names: string[];
-    slot?: number;
-  }) {
-    slotNames = names;
-    selectPanel(target ?? 'panels', slot);
+  function openLayoutEditor() {
+    editOnOpen = true;
+    if (!hasLiveCareer) {
+      // The sample turn gives the editor something to arrange.
+      const url = new URL(window.location.href);
+      url.searchParams.set('sample', '1');
+      window.history.replaceState(null, '', url);
+    }
+
+    selectTab('career');
   }
 
-  function openSettings() {
-    displayDraft = readTrainingDisplay(trainingDisplay);
-    selectPanel('panels');
+  function restoreStep(step: string | undefined) {
+    if (step !== undefined) displayDraft = readTrainingDisplay(JSON.parse(step));
   }
 
-  function closeSettings() {
-    displayTarget = undefined;
-    if (!editingLayout) displayDraft = null;
+  function undoLayout() {
+    if (displayDraft) restoreStep(layoutHistory.undo(JSON.stringify(displayDraft)));
   }
 
-  function exitPreview(event: KeyboardEvent) {
-    if (!previewingLayout || event.key !== 'Escape' || event.defaultPrevented) return;
+  function redoLayout() {
+    restoreStep(layoutHistory.redo());
+  }
+
+  function handleEditorKeys(event: KeyboardEvent) {
+    if (!editingLayout || event.defaultPrevented) return;
     if (document.querySelector('dialog[open], :popover-open')) return;
 
+    if (event.key === 'Escape' && previewingLayout) {
+      event.preventDefault();
+      previewingLayout = false;
+      return;
+    }
+
+    const typing =
+      event.target instanceof Element &&
+      event.target.closest('input:not([type]), input[type="text"]');
+    if (typing || !(event.ctrlKey || event.metaKey)) return;
+
+    const key = event.key.toLowerCase();
+    if (key === 'z' && !event.shiftKey) undoLayout();
+    else if (key === 'y' || key === 'z') redoLayout();
+    else return;
+
     event.preventDefault();
-    previewingLayout = false;
   }
 
   function escapeLayout() {
-    if (widgetPreview) widgetPreview = null;
-    else if (displayTarget) closeSettings();
-    else closeLayout();
+    if (selectedBlock) selectBlock(undefined);
+    else if (displayDraft && !layoutHistory.changed(JSON.stringify(displayDraft))) closeLayout();
   }
 
-  function applyWidgets(widgets: HudWidget[], grid?: TrainingGrid) {
-    if (!displayDraft) return;
-
-    const next = updateWidgets(displayDraft, widgets);
-    if (grid) next.grids = { ...next.grids, [stageLayout]: grid };
-    updateLayout(next);
-    widgetPreview = null;
+  function applyWidgets(widgets: HudWidget[]) {
+    if (displayDraft) updateLayout(updateWidgets(displayDraft, widgets));
   }
 
   $effect(() => {
@@ -262,6 +302,15 @@
     if (activeTab === 'career' && careerCockpitActive && careerEndView === null) return;
 
     closeLayout();
+  });
+
+  $effect(() => {
+    if (!editingLayout || !displayDraft) return;
+
+    // Dragging a slider or a color ends as one step.
+    const step = JSON.stringify(displayDraft);
+    const timer = setTimeout(() => layoutHistory.record(step), 300);
+    return () => clearTimeout(timer);
   });
 
   const liveCareerPresence = $derived(inspectLiveCareerPresence(session));
@@ -292,36 +341,38 @@
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
   const stageWidth = $derived(stageGeometry.stageWidth);
   const stageScale = $derived(fitViewportHeight ? stageGeometry.scale : 1);
-  const splitStats = $derived(hasSplitStats(displayDraft?.grids[stageLayout]));
+  const editorBeside = $derived(editingLayout && !previewingLayout);
+  const editZoom = $derived(
+    editorBeside && bodyWidth > 0 ? Math.max(0.4, (bodyWidth - sidebarWidth) / bodyWidth) : 1
+  );
 
+  // A part that went back into its panel or a hidden block has no settings to show.
   $effect(() => {
-    if (displayTarget && displayTarget !== 'panels' && isStatBlock(displayTarget) && !splitStats) {
-      selectPanel('header');
+    if (selectedBlock && isWidgetId(selectedBlock)) {
+      const id = selectedBlock;
+      if (!displayDraft?.widgets.some((widget) => widget.id === id && widget.visible)) {
+        selectBlock(undefined);
+      }
     }
   });
 
   $effect(() => {
-    const target = displayTarget;
+    const target = selectedBlock;
     previewingLayout;
     const viewport = viewportEl;
     const stage = stageEl;
-    if (!editingLayout || !target || target === 'panels' || !viewport || !stage) return;
+    if (!editingLayout || !target || !viewport || !stage) return;
 
     const frame = requestAnimationFrame(() => {
       const panel = stage.querySelector<HTMLElement>(`[data-training-block="${target}"]`);
       if (!panel) return;
 
       const bounds = viewport.getBoundingClientRect();
-      const toolbar = stage.querySelector('.layout-toolbar');
-      const top = bounds.top + (toolbar?.getBoundingClientRect().height ?? 0) + 8;
+      const top = bounds.top + 32;
       const rect = panel.getBoundingClientRect();
-      const narrow = bounds.width < 762;
-      const bottom = narrow
-        ? bounds.bottom - Math.min(390, window.innerHeight * 0.36) - 60
-        : bounds.bottom;
-      if (rect.top >= top && rect.bottom <= bottom) return;
+      if (rect.top >= bounds.top && rect.bottom <= bounds.bottom) return;
 
-      const space = Math.max(0, bottom - top - rect.height);
+      const space = Math.max(0, bounds.bottom - top - rect.height);
       viewport.scrollTop += rect.top - top - space / 2;
     });
 
@@ -356,7 +407,8 @@
     const winKey = `${winW}x${winH}|${editingLayout ? 'edit' : 'view'}`;
     const rawW =
       viewportEl && viewportEl.clientWidth > 0
-        ? viewportEl.clientWidth
+        ? // The sidebar takes its space from the HUD, whose own scale stays the same.
+          viewportEl.clientWidth + (editorBeside ? sidebarWidth : 0)
         : winW > 0
           ? Math.max(320, winW - 52)
           : availWidth;
@@ -538,6 +590,8 @@
     stageLayout;
     careerEndView;
     editingLayout;
+    editorBeside;
+    sidebarWidth;
     if (typeof requestAnimationFrame === 'undefined') return;
 
     const raf = requestAnimationFrame(() => {
@@ -728,7 +782,7 @@
 
 <svelte:window
   onresize={measureViewport}
-  onkeydown={exitPreview}
+  onkeydown={handleEditorKeys}
 />
 
 <svelte:head>
@@ -781,236 +835,282 @@
         onFloat={() => void handleOpenPip()}
       />
       <div
-        bind:this={viewportEl}
-        class="companion-viewport"
+        class="companion-body"
+        bind:clientWidth={bodyWidth}
       >
-        <main
-          bind:this={stageEl}
-          class="companion-shell"
-          class:companion-shell--planning={!fitViewportHeight &&
-            !recordsTab &&
-            activeTab !== 'races'}
-          class:companion-shell--races={activeTab === 'races'}
-          class:companion-shell--records={recordsTab}
-          class:companion-shell--results={careerEndView !== null}
-          data-companion-stage
-          style:--companion-text-size={`${appearance.size}px`}
-          style:font-weight={weightStyle.weight}
-          style:-webkit-text-stroke-width={weightStyle.stroke}
-          data-stage-layout={stageLayout}
-          data-scale={stageScale}
-          style:width={fitViewportHeight ? `${stageWidth}px` : '100%'}
-          style:min-height={fillsWindow ? `${stageGeometry.stageHeight}px` : undefined}
-          style:zoom={fitViewportHeight ? stageScale : undefined}
+        {#if displayDraft && editSource && !previewingLayout}
+          <div
+            class="companion-editor"
+            style:--companion-text-size={`${appearance.size}px`}
+            bind:offsetWidth={sidebarWidth}
+          >
+            <HudSidebar
+              tab={editorTab}
+              block={selectedBlock}
+              canUndo={layoutHistory.canUndo}
+              canRedo={layoutHistory.canRedo}
+              ontab={(tab) => (editorTab = readEditorTab(tab))}
+              onundo={undoLayout}
+              onredo={redoLayout}
+              onpreview={() => (previewingLayout = true)}
+              oncancel={closeLayout}
+              ondone={saveLayout}
+            >
+              {#if selectedBlock}
+                <BlockInspector
+                  bind:draft={displayDraft}
+                  block={selectedBlock}
+                  names={editSource.names}
+                  onstats={arrangeStats}
+                  oneditcode={() => {
+                    if (selectedBlock && isWidgetId(selectedBlock)) {
+                      widgetInEditor = { id: selectedBlock };
+                      selectBlock(undefined);
+                    }
+                  }}
+                  onclose={() => selectBlock(undefined)}
+                />
+              {:else if editorTab === 'layouts'}
+                <LayoutsEditor
+                  bind:draft={displayDraft}
+                  layout={stageLayout}
+                />
+              {:else if editorTab === 'look'}
+                <LookEditor bind:draft={displayDraft} />
+              {:else}
+                {#key widgetInEditor}
+                  <HudPalette
+                    widgets={displayDraft.widgets}
+                    source={editSource}
+                    editing={widgetInEditor.id}
+                    onselect={selectBlock}
+                    onwidgets={applyWidgets}
+                  />
+                {/key}
+              {/if}
+            </HudSidebar>
+          </div>
+        {/if}
+        <div
+          bind:this={viewportEl}
+          class="companion-viewport"
         >
-          {#if pipError}
-            <Banner
-              title="Floating window unavailable"
-              tone="warning"
-              dismissible
-              reportable={false}
-              ondismiss={() => (pipError = '')}
-            >
-              {pipError}
-            </Banner>
-          {/if}
+          <main
+            bind:this={stageEl}
+            class="companion-shell"
+            class:companion-shell--planning={!fitViewportHeight &&
+              !recordsTab &&
+              activeTab !== 'races'}
+            class:companion-shell--races={activeTab === 'races'}
+            class:companion-shell--records={recordsTab}
+            class:companion-shell--results={careerEndView !== null}
+            data-companion-stage
+            style:--companion-text-size={`${appearance.size}px`}
+            style:font-weight={weightStyle.weight}
+            style:-webkit-text-stroke-width={weightStyle.stroke}
+            data-stage-layout={stageLayout}
+            data-scale={stageScale}
+            style:width={fitViewportHeight ? `${stageWidth}px` : '100%'}
+            style:min-height={fillsWindow ? `${stageGeometry.stageHeight}px` : undefined}
+            style:zoom={fitViewportHeight ? stageScale * editZoom : undefined}
+            style:--edit-control-zoom={1 / (stageScale * editZoom)}
+          >
+            {#if pipError}
+              <Banner
+                title="Floating window unavailable"
+                tone="warning"
+                dismissible
+                reportable={false}
+                ondismiss={() => (pipError = '')}
+              >
+                {pipError}
+              </Banner>
+            {/if}
 
-          {#if accountsError}
-            <Banner
-              title="Account lookup failed"
-              tone="warning"
-              reportable={false}
-            >
-              {accountsError}
-            </Banner>
-          {/if}
+            {#if accountsError}
+              <Banner
+                title="Account lookup failed"
+                tone="warning"
+                reportable={false}
+              >
+                {accountsError}
+              </Banner>
+            {/if}
 
-          {#if activeTab !== 'career'}
-            <UmapyonNotice
-              state={umapyon.state}
-              onConnectAgain={() => umapyon.connectAgain()}
-            />
-            {#if $authUser}
-              <TrainerLinks
-                {unlinkedTrainerId}
-                onLinked={handleAccountVerified}
-                onAllowed={() => session.announceLinkedTrainer()}
+            {#if activeTab !== 'career'}
+              <UmapyonNotice
+                state={umapyon.state}
+                onConnectAgain={() => umapyon.connectAgain()}
+              />
+              {#if $authUser}
+                <TrainerLinks
+                  {unlinkedTrainerId}
+                  onLinked={handleAccountVerified}
+                  onAllowed={() => session.announceLinkedTrainer()}
+                />
+              {/if}
+            {/if}
+
+            {#if activeTab === 'career' || activeTab === 'setup'}
+              {#if selectionStatus.kind === 'error'}
+                <div
+                  class="companion-live-bar"
+                  role="status"
+                >
+                  <span>Career sync unavailable. Changes are saved on this device.</span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onclick={() => careerSync?.refresh()}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              {:else if selectionStatus.kind === 'local'}
+                <div
+                  class="companion-live-bar"
+                  role="status"
+                >
+                  <span>Use “{selectionStatus.name}” on all devices?</span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onclick={() => careerSync?.useLocal()}
+                  >
+                    Sync to account
+                  </Button>
+                </div>
+              {/if}
+            {/if}
+
+            {#if hasLiveCareer && activeTab !== 'career'}
+              <div class="companion-live-bar">
+                <span>
+                  Live career active{liveTurnNumber !== null ? ` (Turn ${liveTurnNumber})` : ''}.
+                </span>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon="gamepad"
+                  onclick={() => selectTab('career')}
+                >
+                  Open Career Helper
+                </Button>
+              </div>
+            {/if}
+
+            {#if displaySaveFailed && (activeTab === 'settings' || activeTab === 'career')}
+              <Banner
+                title="Training display"
+                tone="warning"
+                reportable={false}
+              >
+                Your changes apply to this tab. The browser could not save them for next time.
+              </Banner>
+            {/if}
+
+            {#if activeTab === 'settings'}
+              <CompanionBridgePanel
+                {session}
+                uploads={umapyon.state}
+                onAppearance={() => (appearanceOpen = true)}
+                onCustomizeTraining={openLayoutEditor}
+                accountId={selectedAccountId}
+                isSignedIn={Boolean($authUser)}
+                {companionToken}
+                verifiedAccountIds={verifiedAccounts.map((account) => account.account_id)}
+                onTokenChanged={(token) => (companionToken = token)}
+                onAccountVerified={handleAccountVerified}
+                onOpenCareerHelper={() => selectTab('career')}
+                {initialEndpoint}
+                {initialToken}
+                {initialTtlMinutes}
+              />
+            {:else if activeTab === 'setup'}
+              <CareerPlannerPanel
+                accountId={selectedAccountId}
+                isSignedIn={Boolean($authUser)}
+                initialStep={setupStep}
+                initialDraft={setupDraft}
+                onOpenSetup={() => selectTab('settings')}
+                onOpenCareerHelper={() => selectTab('career')}
+                {session}
+              />
+            {:else if activeTab === 'career'}
+              <CareerHelperPanel
+                {session}
+                display={displayDraft ?? trainingDisplay}
+                {editingLayout}
+                bind:previewingLayout
+                onEditLayout={editLayout}
+                onChangeLayout={updateLayout}
+                onEscapeLayout={escapeLayout}
+                {selectedBlock}
+                onSelectBlock={selectBlock}
+                editRequested={editOnOpen}
+                accountId={selectedAccountId}
+                {stageLayout}
+                onOpenSetup={() => selectTab('settings')}
+                onOpenCareerSetup={openCareerSetup}
+                onCockpitActiveChange={(active) => (careerCockpitActive = active)}
+                onCareerEndViewChange={(view) => (careerEndView = view)}
+              />
+            {:else if activeTab === 'races'}
+              {#if $recordsAccess}
+                {#key selectedAccountId}
+                  <CompanionRacesPanel
+                    {session}
+                    accountId={selectedAccountId}
+                    isSignedIn={Boolean($authUser)}
+                    onOpenSettings={() => selectTab('settings')}
+                  />
+                {/key}
+              {/if}
+            {:else if activeTab === 'runs'}
+              <CompanionRunsPanel
+                accountId={selectedAccountId}
+                isSignedIn={Boolean($authUser)}
+                onOpenSettings={() => selectTab('settings')}
+              />
+            {:else}
+              <CompanionSyncPanel
+                accountId={selectedAccountId}
+                isSignedIn={Boolean($authUser)}
+                onOpenSettings={() => selectTab('settings')}
               />
             {/if}
-          {/if}
+          </main>
 
-          {#if activeTab === 'career' || activeTab === 'setup'}
-            {#if selectionStatus.kind === 'error'}
-              <div
-                class="companion-live-bar"
-                role="status"
-              >
-                <span>Career sync unavailable. Changes are saved on this device.</span>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onclick={() => careerSync?.refresh()}
-                >
-                  Retry
-                </Button>
-              </div>
-            {:else if selectionStatus.kind === 'local'}
-              <div
-                class="companion-live-bar"
-                role="status"
-              >
-                <span>Use “{selectionStatus.name}” on all devices?</span>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onclick={() => careerSync?.useLocal()}
-                >
-                  Sync to account
-                </Button>
-              </div>
-            {/if}
+          {#if appearanceOpen}
+            <AppearanceDialog
+              text={appearance}
+              textSaveFailed={appearanceSaveFailed}
+              {windowOpacity}
+              ontext={changeAppearance}
+              onopacity={(value) => session.updateDesktopSettings({ windowOpacity: value })}
+              onclose={() => (appearanceOpen = false)}
+            />
           {/if}
-
-          {#if hasLiveCareer && activeTab !== 'career'}
-            <div class="companion-live-bar">
-              <span>
-                Live career active{liveTurnNumber !== null ? ` (Turn ${liveTurnNumber})` : ''}.
-              </span>
-              <Button
-                variant="primary"
-                size="sm"
-                icon="gamepad"
-                onclick={() => selectTab('career')}
-              >
-                Open Career Helper
-              </Button>
-            </div>
-          {/if}
-
-          {#if displaySaveFailed && (activeTab === 'settings' || activeTab === 'career')}
-            <Banner
-              title="Training display"
-              tone="warning"
-              reportable={false}
+        </div>
+        {#if editingLayout && previewingLayout}
+          <div class="preview-bar">
+            <Button
+              variant="secondary"
+              size="sm"
+              onclick={() => (previewingLayout = false)}
             >
-              Your changes apply to this tab. The browser could not save them for next time.
-            </Banner>
-          {/if}
-
-          {#if activeTab === 'settings'}
-            <CompanionBridgePanel
-              {session}
-              uploads={umapyon.state}
-              onAppearance={() => (appearanceOpen = true)}
-              onCustomizeTraining={openSettings}
-              accountId={selectedAccountId}
-              isSignedIn={Boolean($authUser)}
-              {companionToken}
-              verifiedAccountIds={verifiedAccounts.map((account) => account.account_id)}
-              onTokenChanged={(token) => (companionToken = token)}
-              onAccountVerified={handleAccountVerified}
-              onOpenCareerHelper={() => selectTab('career')}
-              {initialEndpoint}
-              {initialToken}
-              {initialTtlMinutes}
-            />
-          {:else if activeTab === 'setup'}
-            <CareerPlannerPanel
-              accountId={selectedAccountId}
-              isSignedIn={Boolean($authUser)}
-              initialStep={setupStep}
-              initialDraft={setupDraft}
-              onOpenSetup={() => selectTab('settings')}
-              onOpenCareerHelper={() => selectTab('career')}
-              {session}
-            />
-          {:else if activeTab === 'career'}
-            <CareerHelperPanel
-              {session}
-              display={displayDraft ?? trainingDisplay}
-              {editingLayout}
-              bind:previewingLayout
-              onToggleLayout={toggleLayoutEditing}
-              onChangeLayout={updateLayout}
-              onResetLayout={resetLayout}
-              onCancelLayout={closeLayout}
-              onEscapeLayout={escapeLayout}
-              selectedPanel={displayTarget}
-              {bondSlot}
-              onCustomizeTraining={customizeTraining}
-              onEditWidgets={(getData, id) => {
-                closeSettings();
-                previewingLayout = false;
-                widgetPreview = { getData, id };
-              }}
-              accountId={selectedAccountId}
-              {stageLayout}
-              onOpenSetup={() => selectTab('settings')}
-              onOpenCareerSetup={openCareerSetup}
-              onCockpitActiveChange={(active) => (careerCockpitActive = active)}
-              onCareerEndViewChange={(view) => (careerEndView = view)}
-            />
-          {:else if activeTab === 'races'}
-            {#if $recordsAccess}
-              {#key selectedAccountId}
-                <CompanionRacesPanel
-                  {session}
-                  accountId={selectedAccountId}
-                  isSignedIn={Boolean($authUser)}
-                  onOpenSettings={() => selectTab('settings')}
-                />
-              {/key}
-            {/if}
-          {:else if activeTab === 'runs'}
-            <CompanionRunsPanel
-              accountId={selectedAccountId}
-              isSignedIn={Boolean($authUser)}
-              onOpenSettings={() => selectTab('settings')}
-            />
-          {:else}
-            <CompanionSyncPanel
-              accountId={selectedAccountId}
-              isSignedIn={Boolean($authUser)}
-              onOpenSettings={() => selectTab('settings')}
-            />
-          {/if}
-        </main>
-
-        {#if appearanceOpen}
-          <AppearanceDialog
-            text={appearance}
-            textSaveFailed={appearanceSaveFailed}
-            {windowOpacity}
-            ontext={changeAppearance}
-            onopacity={(value) => session.updateDesktopSettings({ windowOpacity: value })}
-            onclose={() => (appearanceOpen = false)}
-          />
+              Keep editing
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onclick={saveLayout}
+            >
+              Done
+            </Button>
+          </div>
         {/if}
       </div>
-      {#if displayDraft && widgetPreview && !previewingLayout}
-        {#key widgetPreview}
-          <WidgetLibrary
-            widgets={displayDraft.widgets}
-            getData={widgetPreview.getData}
-            initial={widgetPreview.id}
-            onapply={applyWidgets}
-            onclose={() => (widgetPreview = null)}
-          />
-        {/key}
-      {/if}
-      {#if displayTarget && displayDraft}
-        <TrainingDisplayDialog
-          bind:draft={displayDraft}
-          target={displayTarget}
-          bind:slot={bondSlot}
-          {slotNames}
-          {editingLayout}
-          {splitStats}
-          onselect={selectPanel}
-          onapply={saveDisplay}
-          onclose={closeSettings}
-        />
-      {/if}
     {/if}
   </div>
 </PageFrame>

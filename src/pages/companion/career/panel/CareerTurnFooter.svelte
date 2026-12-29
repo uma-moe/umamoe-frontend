@@ -52,7 +52,10 @@
   aria-label="Run counters, facility levels, and inspiration countdown"
 >
   {#if showCounters}
-    <div class="footer-counters">
+    <div
+      data-part="counters"
+      class="footer-counters"
+    >
       <span>
         <strong>{career.runCounters.rests}</strong>
         Rest
@@ -88,7 +91,10 @@
     </div>
   {/if}
   {#if showLevels}
-    <div class="footer-levels">
+    <div
+      data-part="levels"
+      class="footer-levels"
+    >
       <span class="footer-tag">Next Lv</span>
       <div class="footer-lv-items">
         {#each career.facilities.slice(0, 5) as fac (fac.id)}
@@ -124,6 +130,7 @@
     <div class="footer-right">
       {#if showFanWarning && nextFanCheckWarning}
         <span
+          data-part="fanCheck"
           class="footer-fan-warn"
           class:is-urgent={nextFanCheckWarning.urgent}
         >
@@ -132,7 +139,10 @@
         </span>
       {/if}
       {#if showInspirationTimer}
-        <span class="footer-insp">
+        <span
+          data-part="inspiration"
+          class="footer-insp"
+        >
           {#if career.nextInspirationTurnsUntil !== null}
             <span>
               Inspiration

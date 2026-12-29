@@ -766,7 +766,7 @@
   .prerace-title-group h3 {
     margin: 0;
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
     flex: none;
@@ -797,7 +797,7 @@
     padding: 0 5px;
     border-radius: var(--radius-xs);
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1;
     white-space: nowrap;
     flex: none;
@@ -970,7 +970,7 @@
 
   .prerace-hero-value {
     font-size: calc(var(--font-lg) + 2px);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1;
     color: var(--color-text);
     white-space: nowrap;
@@ -1033,7 +1033,7 @@
 
   .prerace-sub-stat strong {
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
   }
 
@@ -1257,7 +1257,7 @@
     background: var(--surface-3);
     color: var(--color-text-muted);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     white-space: nowrap;
     flex: none;
   }
@@ -1308,7 +1308,7 @@
   }
 
   .prerace-odds-cell {
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
     text-align: right;
     white-space: nowrap;
@@ -1427,7 +1427,7 @@
 
   .prerace-style-apt {
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1;
   }
 
@@ -1453,7 +1453,7 @@
 
   .prerace-style-pct {
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
   }
 

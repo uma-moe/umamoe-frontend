@@ -1,6 +1,6 @@
 <script lang="ts">
   import { skillTier } from '@/lib/game-data/skills/skill-priorities';
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack, type ComponentProps } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import CareerDeckBar from '@/components/game/CareerDeckBar.svelte';
@@ -10,6 +10,7 @@
   import CareerPreRaceCard from '@/components/game/CareerPreRaceCard.svelte';
   import CareerSparkRerollCard from '@/components/game/CareerSparkRerollCard.svelte';
   import CareerSpPlannerCard from '@/components/game/CareerSpPlannerCard.svelte';
+  import CareerLearnedSkills from '@/components/game/CareerLearnedSkills.svelte';
   import CareerStatCell from '@/components/game/CareerStatCell.svelte';
   import CareerTimelineStrip from '@/components/game/CareerTimelineStrip.svelte';
   import CareerTurnHeader from '@/components/game/CareerTurnHeader.svelte';
@@ -18,14 +19,38 @@
   import TrainingLayout from './display/TrainingLayout.svelte';
   import WidgetPanel from './widgets/WidgetPanel.svelte';
   import { buildWidgetData } from './widgets/widget-data';
-  import { isWidgetId, type HudWidget, type WidgetId } from './widgets/widget';
-  import { hasSplitStats, type TrainingGrid } from './display/training-grid';
+  import type { HudWidget } from './widgets/widget';
+  import type { TrainingGrid } from './display/training-grid';
   import {
+    HUD_PARTS,
+    OFFERS,
+    SUPPORT_CARDS,
+    cardSlot,
+    isHudPart,
+    offerStat,
+    partDefinition,
+    type HudPart
+  } from './display/hud-parts';
+  import { measureTrainingGrid } from './display/measure-grid';
+  import {
+    isSection,
     usesCompactTrainingLayout,
     type TrainingBlock,
     type BuiltInBlock
   } from './display/training-layout';
-  import { hideTrainingBlock, type TrainingDisplay } from './display/training-display';
+  import {
+    isPartEnabled,
+    isPartOut,
+    layoutNames,
+    panelDisplay,
+    setBlockVisible,
+    DEFAULT_SKILL_IMAGES,
+    switchLayout,
+    type HeaderVital,
+    type TrainingDisplay
+  } from './display/training-display';
+  import { lookStyle } from './display/hud-look';
+  import type { LayoutEditSource } from './display/editor-tabs';
   import ScenarioTrackerPanel from '@/components/game/ScenarioTrackerPanel.svelte';
   import ScheduleCountdown from '@/components/game/ScheduleCountdown.svelte';
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
@@ -228,19 +253,13 @@
     display: TrainingDisplay;
     editingLayout: boolean;
     previewingLayout: boolean;
-    onToggleLayout: () => void;
+    onEditLayout: (source: LayoutEditSource) => void;
     onChangeLayout: (next: TrainingDisplay) => void;
-    onResetLayout: () => void;
-    onCancelLayout: () => void;
-    onCustomizeTraining: (selection: {
-      target?: BuiltInBlock;
-      slot?: number;
-      names: string[];
-    }) => void;
+    onSelectBlock: (block: TrainingBlock | undefined) => void;
     onEscapeLayout: () => void;
-    selectedPanel?: BuiltInBlock | 'panels';
-    bondSlot: number;
-    onEditWidgets: (getData: () => string, id?: WidgetId) => void;
+    selectedBlock?: TrainingBlock;
+    /** Opens the editor as soon as a career is on screen. */
+    editRequested?: boolean;
     accountId: string;
     stageLayout?: CompanionStageLayout;
     onOpenSetup?: () => void;
@@ -254,15 +273,12 @@
     display,
     editingLayout,
     previewingLayout = $bindable(),
-    onToggleLayout,
+    onEditLayout,
     onChangeLayout,
-    onResetLayout,
-    onCancelLayout,
-    onCustomizeTraining,
+    onSelectBlock,
     onEscapeLayout,
-    selectedPanel,
-    bondSlot,
-    onEditWidgets,
+    selectedBlock,
+    editRequested = false,
     accountId,
     stageLayout = 'wide',
     onOpenSetup,
@@ -330,10 +346,12 @@
   let hoveredEventChoice = $state<AnalyzedEventChoice | null>(null);
   let hoveredEventPreview = $state<EventChoiceHoverPreview | null>(null);
   let selectedEventChoice = $state<AnalyzedEventChoice | null>(null);
+  /** The panels' own share of the display. Parts that stand alone are left out of it. */
+  const docked = $derived(panelDisplay(display, stageLayout));
+  const partsOut = $derived(HUD_PARTS.filter((part) => isPartOut(display, part, stageLayout)));
   const visibleStats = $derived(
-    CAREER_STAT_KEYS.filter((key) => display.header.stats && display.stats[key])
+    CAREER_STAT_KEYS.filter((key) => docked.header.stats && docked.stats[key])
   );
-  const statsDetached = $derived(hasSplitStats(display.grids[stageLayout]));
   const panels = $derived(display.panels);
   let spStrategy = $state<SpPlannerStrategy>('rating');
   let spSort = $state<SpPlannerSort>('efficiency');
@@ -1097,12 +1115,12 @@
   }
 
   $effect(() => {
-    if (!panels.deck) {
+    if (!panels.deck && !SUPPORT_CARDS.some((card) => partsOut.includes(card))) {
       selectedPartnerSlot = null;
       hoveredPartnerSlot = null;
     }
 
-    if (!panels.training) {
+    if (!panels.training && !OFFERS.some((offer) => partsOut.includes(offer))) {
       hoveredFacility = null;
       manualSelection = { active: false, facility: null };
     }
@@ -2021,19 +2039,120 @@
     onChangeLayout({ ...display, hud: { ...display.hud, ...change } });
   }
 
-  function customizePanel(target?: TrainingBlock, slot?: number) {
-    if (isWidgetId(target)) {
-      onEditWidgets(() => widgetDataJson, target);
+  let frame = $state<HTMLElement>();
+  let measuredGrid = $state.raw<TrainingGrid>();
+
+  const partNames = $derived.by(() => {
+    const names: Partial<Record<TrainingBlock, string>> = {};
+    for (const partner of career?.deckPartners ?? []) {
+      const card = partner.isSpecialNpc ? undefined : SUPPORT_CARDS[partner.slot - 1];
+      if (card) names[card] = partner.name;
+    }
+
+    return names;
+  });
+
+  function editLayout() {
+    if (previewingLayout) {
+      previewingLayout = false;
       return;
     }
 
-    const names: string[] = [];
-    for (const partner of career?.deckPartners ?? []) {
-      if (!partner.isSpecialNpc) names[partner.slot - 1] = partner.name;
-    }
-
-    onCustomizeTraining({ target, slot, names });
+    measuredGrid = frame && measureTrainingGrid(frame, stageLayout);
+    onEditLayout({
+      names: partNames,
+      isAvailable: isBlockAvailable,
+      getWidgetData: () => widgetDataJson
+    });
   }
+
+  $effect(() => {
+    if (!editRequested || editingLayout || !frame) return;
+
+    const request = requestAnimationFrame(editLayout);
+    return () => cancelAnimationFrame(request);
+  });
+
+  // The other window shape has its own automatic layout, which was not on screen to measure.
+  $effect(() => {
+    stageLayout;
+    return () => (measuredGrid = undefined);
+  });
+
+  function isPartAvailable(part: HudPart): boolean {
+    if (!career) return false;
+
+    const slot = cardSlot(part);
+    if (slot) return career.deckPartners.some((item) => !item.isSpecialNpc && item.slot === slot);
+
+    const stat = offerStat(part);
+    if (stat) return career.facilities.some((column) => column.statKey === stat);
+
+    switch (part) {
+      case 'staff':
+        return career.deckPartners.some((partner) => partner.isSpecialNpc);
+      case 'fanFest':
+        return career.akikawaFanFest.applicable;
+      case 'learned':
+        return career.learnedSkills.length > 0;
+      case 'raceCallout':
+        return Boolean(career.goalRaceToday ?? career.bestRaceToday);
+      case 'fanCheck':
+        return nextFanCheckWarning !== null;
+      case 'inspiration':
+        return career.nextInspirationTurnsUntil != null || showInspirationHistory;
+      default:
+        return true;
+    }
+  }
+
+  function isHeaderReading(
+    part: HudPart
+  ): part is HeaderVital | 'calendar' | 'mood' | 'conditions' | 'advisory' {
+    return partDefinition(part).panel === 'header' && !CAREER_STAT_KEYS.some((key) => key === part);
+  }
+
+  function isBlockAvailable(block: TrainingBlock): boolean {
+    if (!isSection(block)) return isHudPart(block) ? isPartAvailable(block) : true;
+    if (block === 'scenario') return Boolean(career?.scenarioTracker);
+    if (block === 'setup') return showActiveSetupStrip;
+    // Events and race previews open by themselves while they are switched on.
+    if (block === 'spotlight') return !panels.events && !panels.preRace;
+
+    return true;
+  }
+
+  // Readings without a value this turn keep their place and only show up in the editor.
+  const visibleParts = $derived(
+    partsOut.filter(
+      (part) => isPartEnabled(display, part) && (arrangingPanels || isPartAvailable(part))
+    )
+  );
+  const withoutOffers = $derived(
+    new Set<string>(
+      OFFERS.filter((offer) => !docked.offers[offer]).map((offer) => offerStat(offer) ?? '')
+    )
+  );
+  const withoutSlots = $derived(
+    new Set(
+      SUPPORT_CARDS.filter((card) => !docked.supports[card]).map((card) => cardSlot(card) ?? 0)
+    )
+  );
+  const hasDockedOffers = $derived(
+    career?.facilities.some((column) => !withoutOffers.has(column.statKey)) ?? false
+  );
+  const hasDockedSupports = $derived(
+    (career?.deckPartners.some((item) => !item.isSpecialNpc && !withoutSlots.has(item.slot)) ??
+      false) ||
+      docked.hud.show.staff ||
+      (docked.hud.show.fanFest && (career?.akikawaFanFest.applicable ?? false))
+  );
+
+  const layoutItems = $derived(
+    layoutNames(display)
+      .map((name) => ({ id: name, label: name, checked: name === display.active }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  );
 
   async function handleOpenRaceSim(): Promise<void> {
     if (!career || simBusy) return;
@@ -2158,10 +2277,7 @@
 
   const arrangingPanels = $derived(editingLayout && !previewingLayout);
   const compactLayout = $derived(
-    !arrangingPanels &&
-      !display.grids[stageLayout] &&
-      !display.widgets.some((widget) => widget.visible) &&
-      usesCompactTrainingLayout(stageLayout, display.order)
+    usesCompactTrainingLayout(stageLayout, display.order) && !display.grids[stageLayout]?.scenario
   );
 
   const utilityTabItems = $derived.by<TabItem[]>(() => {
@@ -2181,7 +2297,7 @@
       });
     }
 
-    if (panels.pace) items.push({ id: 'pace', label: 'Pace' });
+    if (docked.panels.pace) items.push({ id: 'pace', label: 'Pace' });
 
     return items;
   });
@@ -2225,21 +2341,22 @@
     }
   );
 
-  const showFanWarning = $derived(display.footer.fans && nextFanCheckWarning !== null);
+  const showFanWarning = $derived(docked.footer.fans && nextFanCheckWarning !== null);
   const showInspirationHistory = $derived(
     panels.inspiration && availableInspirationTurns.length > 0
   );
   const showInspirationTimer = $derived(
-    display.footer.inspiration &&
+    docked.footer.inspiration &&
       (career?.nextInspirationTurnsUntil != null || showInspirationHistory)
   );
 
   const showFooter = $derived(
-    display.footer.counters || display.footer.levels || showFanWarning || showInspirationTimer
+    docked.footer.counters || docked.footer.levels || showFanWarning || showInspirationTimer
   );
 
-  function changeGrid(grid: TrainingGrid) {
-    onChangeLayout({ ...display, grids: { ...display.grids, [stageLayout]: grid } });
+  function changeGrid(grid: TrainingGrid | undefined, placed?: TrainingBlock) {
+    const shown = placed ? setBlockVisible(display, placed, true, stageLayout) : display;
+    onChangeLayout({ ...shown, grids: { ...shown.grids, [stageLayout]: grid } });
   }
 
   function handleToolSelect(id: string): void {
@@ -2412,86 +2529,72 @@
       />
     {/snippet}
 
-    <div class="career-cockpit-frame">
+    <div
+      bind:this={frame}
+      class="career-cockpit-frame"
+      data-highlight={display.look.highlight}
+      style={lookStyle(display.look)}
+    >
       {#snippet turnActions()}
-        {#if editingLayout}
-          {#if !previewingLayout}
+        <span
+          class="turn-actions"
+          aria-hidden={arrangingPanels}
+        >
+          {#if showFinalBuyButton}
             <Button
+              variant={isEndBuyOpen ? 'primary' : 'secondary'}
               size="sm"
-              variant="secondary"
-              onclick={() => onEditWidgets(() => widgetDataJson)}
+              onclick={() => applyFinalBuy({ type: 'toggle', open: isEndBuyOpen })}
             >
-              Widgets
+              {isEndBuyOpen ? 'Cockpit' : 'Final Buy'}
             </Button>
           {/if}
-          <Button
-            size="sm"
-            variant="secondary"
-            onclick={() => customizePanel()}
-          >
-            Visibility
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            ariaPressed={previewingLayout}
-            onclick={() => (previewingLayout = !previewingLayout)}
-          >
-            {previewingLayout ? 'Edit panels' : 'Preview'}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onclick={onCancelLayout}
-          >
-            Cancel
-          </Button>
-        {:else if showFinalBuyButton}
-          <Button
-            variant={isEndBuyOpen ? 'primary' : 'secondary'}
-            size="sm"
-            onclick={() => applyFinalBuy({ type: 'toggle', open: isEndBuyOpen })}
-          >
-            {isEndBuyOpen ? 'Cockpit' : 'Final Buy'}
-          </Button>
-        {/if}
-        <Button
-          icon={editingLayout ? undefined : 'edit'}
-          variant={editingLayout ? 'primary' : 'secondary'}
-          size="sm"
-          ariaPressed={editingLayout}
-          ariaLabel={editingLayout ? undefined : 'Edit layout'}
-          title={editingLayout ? undefined : 'Edit layout'}
-          onclick={onToggleLayout}
-        >
-          {#if editingLayout}
-            Done
-          {:else if wide}
-            Edit layout
+          {#if layoutItems.length > 1}
+            <Menu
+              label={display.active}
+              ariaLabel="Switch layout"
+              menuLabel="Layouts"
+              icon="grid"
+              iconOnly={!wide}
+              items={layoutItems}
+              onselect={(name) => onChangeLayout(switchLayout(display, name))}
+            />
           {/if}
-        </Button>
-        <Menu
-          label="Tools"
-          ariaLabel="Export and simulator tools"
-          menuLabel="Career tools"
-          icon="tools"
-          iconOnly={!wide}
-          items={toolsMenuItems}
-          onselect={handleToolSelect}
-        />
+          <Button
+            icon="edit"
+            variant="secondary"
+            size="sm"
+            ariaLabel="Edit layout"
+            title="Edit layout"
+            onclick={editLayout}
+          >
+            {#if wide}
+              Edit layout
+            {/if}
+          </Button>
+          <Menu
+            label="Tools"
+            ariaLabel="Export and simulator tools"
+            menuLabel="Career tools"
+            icon="tools"
+            iconOnly={!wide}
+            items={toolsMenuItems}
+            onselect={handleToolSelect}
+          />
+        </span>
       {/snippet}
 
-      {#snippet statCell(key: CareerStatKey)}
+      {#snippet statView(key: CareerStatKey, standalone: boolean)}
         {@const index = CAREER_STAT_KEYS.indexOf(key)}
         {@const bar = career.statBars[index]}
         {#if bar}
           <CareerStatCell
             hud={display.hud}
-            numberStyle={statsDetached
+            numberStyle={standalone
               ? (display.numbers.splitStats[key] ?? display.numbers.stat)
               : display.numbers.stat}
-            standalone={statsDetached}
-            preferences={statsDetached ? display.cards[key] : undefined}
+            {standalone}
+            preferences={standalone ? display.cards[key] : undefined}
             {bar}
             {endingBreakdownSummary}
             projectedDelta={projectedStatDeltas?.[index]}
@@ -2501,12 +2604,17 @@
         {/if}
       {/snippet}
 
-      {#snippet turnHeader()}
+      {#snippet statCell(key: CareerStatKey)}
+        {@render statView(key, false)}
+      {/snippet}
+
+      {#snippet headerView(only?: ComponentProps<typeof CareerTurnHeader>['only'])}
         <CareerTurnHeader
           showTurn={!panels.timeline}
           ratingStyle={display.numbers.rating}
-          display={display.header}
-          stats={statsDetached ? [] : visibleStats}
+          display={only ? { ...display.header, [only]: true } : docked.header}
+          {only}
+          stats={visibleStats}
           {statCell}
           {endingBreakdownSummary}
           traineeName={career.traineeName}
@@ -2535,8 +2643,13 @@
           livePaceJudge={career.livePaceJudge}
           advisories={career.advisories}
           isSample={career.isSample}
-          actions={editingLayout ? undefined : turnActions}
+          actions={turnActions}
+          order={display.headerOrder}
         />
+      {/snippet}
+
+      {#snippet turnHeader()}
+        {@render headerView()}
       {/snippet}
       {#snippet timeline()}
         <CareerTimelineStrip
@@ -2565,7 +2678,7 @@
       {#snippet skillPlanner()}
         <div class="cockpit-skills-fill">
           <CareerSpPlannerCard
-            hud={display.hud}
+            hud={docked.hud}
             images={display.cards.skills}
             plan={effectiveSpPlan ?? spPlan}
             learnedSkills={career.learnedSkills}
@@ -2598,12 +2711,15 @@
         </div>
       {/snippet}
 
-      {#snippet trainingOffers()}
+      {#snippet trainingView(only?: ComponentProps<typeof FacilityTrainingTable>['only'])}
         <FacilityTrainingTable
           hud={display.hud}
           matrix={display.numbers.matrix}
           columns={career.facilities}
-          rows={display.rows}
+          rows={only ? display.rows : docked.rows}
+          {only}
+          withoutOffers={only ? undefined : withoutOffers}
+          look={display.look}
           {selectedFacility}
           {liveSelectedFacility}
           hoveredFacility={hoveredFacility ?? liveHoveredFacility}
@@ -2631,6 +2747,10 @@
           onviewchange={(training) => changeHud({ training })}
           onopenraces={panels.goals ? () => selectUtilityTab('goals') : undefined}
         />
+      {/snippet}
+
+      {#snippet trainingOffers()}
+        {@render trainingView()}
       {/snippet}
 
       {#snippet spotlight()}
@@ -2707,6 +2827,18 @@
           {/if}
         </div>
       {/snippet}
+
+      {#snippet schedule()}
+        <ScheduleCountdown
+          show={display.hud.show}
+          races={mergedScheduledRaces}
+          currentFans={career.fans}
+          deckBonuses={career.deckBonuses}
+          todayRaces={career.todayRaces}
+          consecutiveRaces={career.consecutiveRaces}
+        />
+      {/snippet}
+
       {#snippet detailsPanel()}
         <section
           class="utility-panel"
@@ -2735,38 +2867,48 @@
                 scenarioImage={career.scenarioImage}
               />
             {:else if activeUtilityTabId === 'goals'}
-              <ScheduleCountdown
-                show={display.hud.show}
-                races={mergedScheduledRaces}
-                currentFans={career.fans}
-                deckBonuses={career.deckBonuses}
-                todayRaces={career.todayRaces}
-                consecutiveRaces={career.consecutiveRaces}
-              />
+              {@render schedule()}
             {:else}
-              {@render paceIntelContent()}
+              <div data-part="pace">{@render paceIntelContent()}</div>
             {/if}
           </div>
         </section>
       {/snippet}
 
-      {#snippet supportDeck()}
+      {#snippet deckView(part?: HudPart)}
+        {@const slot = cardSlot(part)}
+        {@const show = {
+          ...docked.hud.show,
+          staff: part ? part === 'staff' : docked.hud.show.staff,
+          fanFest: part ? part === 'fanFest' : docked.hud.show.fanFest
+        }}
+        {@const layout = part && display.cards[part]?.stacked ? 'strip' : 'list'}
         <CareerDeckBar
-          hud={display.hud}
+          hud={part ? { ...display.hud, show, deck: layout, hideMaxed: false } : docked.hud}
+          bare={part !== undefined}
+          withoutSlots={part ? undefined : withoutSlots}
           numbers={display.numbers}
-          partners={career.deckPartners}
+          partners={part
+            ? career.deckPartners.filter((partner) =>
+                slot
+                  ? !partner.isSpecialNpc && partner.slot === slot
+                  : part === 'staff' && partner.isSpecialNpc
+              )
+            : career.deckPartners}
           highlightedFacility={previewFacility}
           {selectedPartnerSlot}
           {hoveredPartnerSlot}
           {eventBondPreview}
           deckBonuses={career.deckBonuses}
-          akikawaFanFest={career.akikawaFanFest}
+          akikawaFanFest={slot ? null : career.akikawaFanFest}
           onhidemaxedchange={(hideMaxed) => changeHud({ hideMaxed })}
-          oneditpartner={arrangingPanels ? (slot) => customizePanel('deck', slot) : undefined}
-          editingSlot={arrangingPanels && selectedPanel === 'deck' ? bondSlot : 0}
-          onhoverpartner={arrangingPanels ? undefined : (slot) => (hoveredPartnerSlot = slot)}
+          onhoverpartner={(slot) => (hoveredPartnerSlot = slot)}
           onselectpartner={handleSelectPartner}
         />
+      {/snippet}
+
+      {#snippet supportDeck()}
+        {@render deckView()}
       {/snippet}
 
       {#snippet scenario()}
@@ -2828,8 +2970,8 @@
       {#snippet turnFooter()}
         <CareerTurnFooter
           {career}
-          showCounters={display.footer.counters}
-          showLevels={display.footer.levels}
+          showCounters={docked.footer.counters}
+          showLevels={docked.footer.levels}
           {showFanWarning}
           {nextFanCheckWarning}
           {showInspirationTimer}
@@ -2840,6 +2982,83 @@
         />
       {/snippet}
 
+      {#snippet footerView(part?: HudPart)}
+        <CareerTurnFooter
+          {career}
+          showCounters={!part || part === 'counters'}
+          showLevels={!part || part === 'levels'}
+          showFanWarning={(!part || part === 'fanCheck') && nextFanCheckWarning !== null}
+          {nextFanCheckWarning}
+          showInspirationTimer={!part || part === 'inspiration'}
+          {showInspirationHistory}
+          {availableInspirationTurns}
+          {shownInspirationTurn}
+          ontoggleinspiration={toggleInspirationTurn}
+        />
+      {/snippet}
+
+      {#snippet partView(part: HudPart)}
+        {@const stat = CAREER_STAT_KEYS.find((key) => key === part)}
+        {@const offerKey = offerStat(part)}
+        {@const offer = career.facilities.find((column) => column.statKey === offerKey)}
+        {#if stat}
+          {@render statView(stat, true)}
+        {:else if !isPartAvailable(part)}
+          <span class="unavailable-part">{partNames[part] ?? partDefinition(part).label}</span>
+        {:else if offer}
+          {@render trainingView({ offer })}
+        {:else if part === 'actions' || part === 'raceCallout'}
+          {@render trainingView(part)}
+        {:else if partDefinition(part).panel === 'deck'}
+          {@render deckView(part)}
+        {:else if part === 'learned'}
+          <div
+            style:--learned-icon-size={`${display.cards.skills?.learnedIconSize ?? DEFAULT_SKILL_IMAGES.learnedIconSize}px`}
+          >
+            <CareerLearnedSkills skills={career.learnedSkills} />
+          </div>
+        {:else if part === 'pace'}
+          <div class="utility-body">{@render paceIntelContent()}</div>
+        {:else if partDefinition(part).panel === 'footer'}
+          {@render footerView(part)}
+        {:else if isHeaderReading(part)}
+          {@render headerView(part)}
+        {/if}
+      {/snippet}
+
+      {#snippet blockPreview(block: BuiltInBlock)}
+        <div
+          class="career-cockpit-frame preview"
+          data-highlight={display.look.highlight}
+          style={lookStyle(display.look)}
+        >
+          {#if isHudPart(block)}
+            {@render partView(block)}
+          {:else if block === 'timeline'}
+            {@render timeline()}
+          {:else if block === 'training'}
+            {@render trainingOffers()}
+          {:else if block === 'skills'}
+            {@render skillPlanner()}
+          {:else if block === 'deck'}
+            {@render supportDeck()}
+          {:else if block === 'scenario'}
+            {@render scenario()}
+          {:else if block === 'details'}
+            <section class="utility-panel">
+              <header class="utility-head hud-panel-head"><h3>Schedule</h3></header>
+              <div class="utility-body">{@render schedule()}</div>
+            </section>
+          {:else if block === 'footer'}
+            {@render footerView()}
+          {:else if block === 'setup'}
+            {@render activeSetup()}
+          {:else if block === 'spotlight'}
+            <span class="unavailable-part">Opens for events and races</span>
+          {/if}
+        </div>
+      {/snippet}
+
       {#snippet widgetCell(widget: HudWidget)}
         <WidgetPanel
           {widget}
@@ -2847,36 +3066,24 @@
         />
       {/snippet}
 
-      {#if previewingLayout}
-        <div class="layout-toolbar preview">
-          <span>Layout preview</span>
-          {@render turnActions()}
-        </div>
-      {/if}
-
       <TrainingLayout
         layout={stageLayout}
         cards={display.cards}
-        oncard={customizePanel}
-        {selectedPanel}
+        selected={selectedBlock}
+        onselect={onSelectBlock}
+        names={partNames}
         widgets={display.widgets}
         {widgetCell}
-        stats={visibleStats}
-        {statCell}
-        actions={turnActions}
+        draw={blockPreview}
+        parts={visibleParts}
+        partCell={partView}
+        headerWithoutStats={visibleStats.length === 0}
         order={display.order}
         editing={arrangingPanels}
         grid={display.grids[stageLayout]}
-        onedit={previewingLayout ? () => (previewingLayout = false) : onToggleLayout}
-        onreset={display.grids[stageLayout] || display.fitHeights[stageLayout] !== undefined
-          ? onResetLayout
-          : undefined}
+        measured={measuredGrid}
+        onedit={editLayout}
         summaries={{
-          speed: String(career.stats[0]),
-          stamina: String(career.stats[1]),
-          power: String(career.stats[2]),
-          guts: String(career.stats[3]),
-          wit: String(career.stats[4]),
           header: panels.timeline ? career.calendarLabel : `T${career.turn}/${career.maxTurns}`,
           timeline: `T${career.turn}/${career.maxTurns}`,
           setup: activeCareerSetup?.name,
@@ -2886,19 +3093,19 @@
           deck: `${career.deckPartners.length} supports`,
           scenario: career.scenarioName,
           details: activeUtilityTitle,
-          footer: display.footer.counters ? `${career.runCounters.races} races` : undefined
+          footer: docked.footer.counters ? `${career.runCounters.races} races` : undefined
         }}
         ongridchange={changeGrid}
-        onhide={(block) => onChangeLayout(hideTrainingBlock(display, block))}
+        onhide={(block) => onChangeLayout(setBlockVisible(display, block, false, stageLayout))}
         oncancel={onEscapeLayout}
         blocks={{
           header: turnHeader,
           timeline: panels.timeline ? timeline : undefined,
           setup: panels.setup && showActiveSetupStrip ? activeSetup : undefined,
-          training: panels.training ? trainingOffers : undefined,
+          training: panels.training && hasDockedOffers ? trainingOffers : undefined,
           skills: panels.skills ? skillPlanner : undefined,
           spotlight: activeEventView || visibleRacePreview ? spotlight : undefined,
-          deck: panels.deck ? supportDeck : undefined,
+          deck: panels.deck && hasDockedSupports ? supportDeck : undefined,
           scenario: showScenario ? scenario : undefined,
           details: utilityTabItems.length > 0 ? detailsPanel : undefined,
           footer: showFooter ? turnFooter : undefined
@@ -2910,5 +3117,4 @@
 
 <style>
   @import './career-helper.css';
-  @import './display/layout-toolbar.css';
 </style>

@@ -15,11 +15,14 @@
 }
 
 .career-cockpit-frame {
+  --accent-success: var(--hud-good);
+  --accent-warning: var(--hud-warn);
+  --accent-error: var(--hud-bad);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--card-surface-border);
   border-radius: var(--radius-lg);
-  background: var(--card-surface-bg);
+  background: var(--hud-backdrop, var(--card-surface-bg));
   min-width: 0;
   container: cockpit / inline-size;
   font-size: var(--font-sm);
@@ -105,7 +108,7 @@
 .utility-head h3 {
   margin: 0;
   font-size: var(--font-sm);
-  font-weight: 750;
+  font-weight: 700;
   color: var(--color-text);
   white-space: nowrap;
   flex: none;
@@ -117,7 +120,7 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 7px 10px 8px;
+  padding: 7px 6px 8px;
   min-width: 0;
 }
 
@@ -186,23 +189,19 @@
   padding: 7px 8px 8px;
 }
 
-@container cockpit (max-width: 380px) {
-  .layout-toolbar.preview {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
+.turn-actions {
+  display: contents;
+}
 
-  .layout-toolbar.preview > :global(.ui-button[aria-pressed='true'].ui-button--secondary) {
-    grid-column: span 2;
-  }
+.career-cockpit-frame.preview {
+  position: relative;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
 
-  .layout-toolbar.preview :global(.menu),
-  .layout-toolbar.preview :global(.menu .trigger) {
-    width: 100%;
-  }
-
-  .layout-toolbar.preview > :global(.ui-button) {
-    font-size: var(--font-xs);
-    padding-inline: 2px;
-  }
+.unavailable-part {
+  padding: 0 8px;
+  color: var(--color-text-subtle);
+  font-size: var(--font-sm);
 }

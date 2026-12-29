@@ -2,7 +2,8 @@
   import type { Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
-  import { TRAINING_BLOCK_LABELS, isStatBlock, type BuiltInBlock } from './training-layout';
+  import { blockLabel, isStatBlock, type BuiltInBlock } from './training-layout';
+  import { isHudPart, partDefinition } from './hud-parts';
   import { fitTrainingPanel, PANEL_SIZES } from './training-panel-fit';
   import type { CardPreferences } from './training-display';
 
@@ -27,12 +28,14 @@
   let expandedWidth = $state(0);
   let expandedHeight = $state(0);
 
-  const name = $derived(TRAINING_BLOCK_LABELS[block]);
+  const name = $derived(blockLabel(block));
   const content = $derived(headerWithoutStats ? 'status' : block);
   const fit = $derived(fitTrainingPanel(content, width, height, card?.detail));
   const fullSize = $derived.by(() => {
     if (card?.detail !== 'full') return undefined;
-    if (content !== 'status' && isStatBlock(content)) return { width: 110, height: 58 };
+    if (content !== 'status' && isHudPart(content)) {
+      return isStatBlock(content) ? { width: 110, height: 58 } : partDefinition(content);
+    }
 
     return PANEL_SIZES[content];
   });
@@ -61,7 +64,7 @@
   style:--hud-group-gap={card?.groupGap === undefined ? undefined : `${card.groupGap}px`}
   style:--timeline-thickness={card?.trackHeight === undefined ? undefined : `${card.trackHeight}px`}
   style:--card-text-scale={card?.size === undefined ? undefined : card.size / 100}
-  inert={editing && height < 22}
+  inert={editing}
 >
   {#if fit.compact}
     <div class="compact-panel">
@@ -85,7 +88,7 @@
           size={14}
         />
       </button>
-      {#if block === 'header' && !editing && !expanded}
+      {#if block === 'header' && !expanded}
         <Button
           size="sm"
           icon="edit"
@@ -132,6 +135,8 @@
     {/if}
     <div
       class="panel-content"
+      class:part={isHudPart(block) && !isStatBlock(block)}
+      data-align={card?.align}
       style:min-width={fullSize ? `${fullSize.width}px` : undefined}
       style:min-height={fullSize ? `${fullSize.height}px` : undefined}
     >

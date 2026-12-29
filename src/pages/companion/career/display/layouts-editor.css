@@ -1,0 +1,142 @@
+.layouts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24em), 1fr));
+  align-items: start;
+  gap: 14px 24px;
+  padding: 10px;
+}
+
+section {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+h3 {
+  margin: 0;
+  font-size: var(--font-sm);
+  font-weight: 700;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr));
+  gap: 8px;
+}
+
+.card {
+  position: relative;
+  min-width: 0;
+  padding: 6px;
+  border-radius: var(--radius-md);
+  background: rgb(var(--on-surface-rgb) / 0.04);
+}
+
+.card:not(.active):hover {
+  background: rgb(var(--on-surface-rgb) / 0.09);
+}
+
+.card.active {
+  background: var(--color-accent-soft);
+}
+
+.thumb {
+  display: block;
+  height: 74px;
+  overflow: hidden;
+  border-radius: var(--radius-xs);
+}
+
+.pick {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pick:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+  border-radius: var(--radius-xs);
+}
+
+.pick strong,
+input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 26px;
+  margin-top: 4px;
+  padding: 0 4px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  line-height: 26px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card:has(> :global(.ui-button)) .pick strong {
+  padding-right: 28px;
+}
+
+input {
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+}
+
+input:hover {
+  border-color: var(--border-secondary);
+}
+
+input:focus {
+  border-color: var(--border-secondary);
+  outline: 0;
+  background: var(--factor-field-bg);
+  box-shadow: var(--focus-ring);
+}
+
+.card > :global(.ui-button) {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+
+.actions,
+form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+form :global(.field) {
+  flex: 1 1 10em;
+  min-width: 0;
+}
+
+.actions :global(.ui-button),
+form :global(.ui-button) {
+  min-height: var(--control-height);
+  height: var(--control-height);
+  padding: 0 10px;
+}
+
+p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-secondary);
+}

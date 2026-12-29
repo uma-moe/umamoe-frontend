@@ -1,0 +1,26 @@
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.setting strong {
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.setting :global(.segments.compact) {
+  flex: 1 1 11em;
+  max-width: 100%;
+  padding: 1px;
+}
+
+.setting :global(.segments.compact button) {
+  flex: 1 1 0;
+  min-width: max-content;
+  padding-inline: 4px;
+  font-size: var(--font-xs);
+}

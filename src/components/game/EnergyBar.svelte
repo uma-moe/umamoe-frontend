@@ -136,7 +136,7 @@
 
   .thick .energy-label {
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text-muted);
   }
 
@@ -153,7 +153,7 @@
 
   .energy-numbers strong {
     color: var(--color-text);
-    font-weight: 800;
+    font-weight: 700;
   }
 
   .thick .energy-numbers strong {
@@ -170,28 +170,19 @@
     padding: 0 4px;
     border-radius: var(--radius-xs);
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1.3;
   }
 
   .energy-delta.positive {
     background: rgb(34 197 94 / 0.18);
-    color: #4ade80;
+    color: var(--hud-good);
   }
 
   .energy-delta.negative {
     background: rgb(239 68 68 / 0.18);
-    color: #f87171;
+    color: var(--hud-bad);
   }
-
-  :global(:root[data-theme='light']) .energy-delta.positive {
-    color: #15803d;
-  }
-
-  :global(:root[data-theme='light']) .energy-delta.negative {
-    color: #dc2626;
-  }
-
   .energy-track {
     position: relative;
     height: 10px;
@@ -223,7 +214,7 @@
 
   .energy-bar.inline .energy-numbers strong {
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
   }
 
   .energy-bar.inline .energy-track {
@@ -264,11 +255,11 @@
   }
 
   .energy-fill--high {
-    background: #22c55e;
+    background: var(--hud-good);
   }
 
   .energy-fill--mid {
-    background: #f59e0b;
+    background: var(--hud-warn);
   }
 
   .energy-fill--low {
@@ -283,7 +274,7 @@
   }
 
   .energy-preview--gain {
-    background: #4ade80;
+    background: var(--hud-good);
     border-left: 1px solid rgb(0 0 0 / 0.45);
   }
 

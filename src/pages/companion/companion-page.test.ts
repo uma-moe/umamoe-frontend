@@ -51,7 +51,12 @@ const COMPANION_COMPONENTS = [
   'src/components/game/FacilityTrainingTable.svelte',
   'src/components/game/TrainingPartnerRow.svelte',
   'src/pages/companion/career/display/HudNumberEditor.svelte',
-  'src/pages/companion/career/display/TrainingCardEditor.svelte',
+  'src/pages/companion/career/display/BlockInspector.svelte',
+  'src/pages/companion/career/display/BlockContentEditor.svelte',
+  'src/pages/companion/career/display/HudPalette.svelte',
+  'src/pages/companion/career/display/HudSidebar.svelte',
+  'src/pages/companion/career/display/PaletteCard.svelte',
+  'src/pages/companion/career/display/TrainingPanelGrid.svelte',
   'src/components/game/CareerDeckBar.svelte',
   'src/components/game/CareerSpPlannerCard.svelte',
   'src/components/game/CareerEventCard.svelte',
@@ -275,7 +280,9 @@ describe('Companion Document PiP and capability gating integration', () => {
       "if (pathname === '/companion/races') return { tab: 'races', explicit: true };"
     );
     expect(pageSource).toContain("return 'Races - Companion - uma.moe';");
-    expect(pageSource).toContain('style:zoom={fitViewportHeight ? stageScale : undefined}');
+    expect(pageSource).toContain(
+      'style:zoom={fitViewportHeight ? stageScale * editZoom : undefined}'
+    );
     expect(pageSource).not.toMatch(/activeTab\s*=\s*'races'/);
     expect(pageSource).toContain('<CompanionRacesPanel');
   });

@@ -72,3 +72,7 @@
     border-left: 0;
   }
 }
+
+.training-row [data-training-block]:not(.bordered) {
+  outline: 0;
+}

@@ -408,7 +408,7 @@ describe('Career Helper saved grids', () => {
     { h: Number.NaN },
     { x: Infinity },
     { layer: -1 },
-    { layer: 11 },
+    { layer: 200 },
     { layer: 1.5 },
     { layer: '1' },
     { layer: null },

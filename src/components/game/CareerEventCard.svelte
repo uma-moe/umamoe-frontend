@@ -773,7 +773,7 @@
     background: var(--color-accent-soft);
     color: var(--color-accent);
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1;
     white-space: nowrap;
     flex: none;
@@ -1083,7 +1083,7 @@
   }
 
   .eff-val {
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
   }
 
@@ -1172,7 +1172,7 @@
     padding: 0 4px;
     border-radius: var(--radius-xs);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     line-height: 14px;
     white-space: nowrap;
     flex: none;

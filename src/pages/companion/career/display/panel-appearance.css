@@ -1,0 +1,17 @@
+[data-training-block] {
+  background: var(--block-fill, var(--card-surface-bg));
+  outline: var(--block-border-width, 1px) solid var(--block-border-color, var(--border-subtle));
+  outline-offset: calc(-1 * var(--block-border-width, 1px));
+  border-radius: var(--block-radius, 0);
+}
+
+[data-training-block] :global(:is(.panel-viewport, .panel-body, .widget-viewport)) {
+  box-sizing: border-box;
+  padding: var(--block-padding, 0);
+  border-radius: var(--block-radius, 0);
+}
+
+[data-heading='controls'] :global(.hud-panel-head h3),
+[data-heading='hidden'] :global(.hud-panel-head) {
+  display: none;
+}

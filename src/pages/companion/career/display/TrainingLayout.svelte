@@ -1,11 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import type { CareerStatKey } from '@/components/game/career-types';
   import type { CompanionStageLayout } from '../../companion-scale';
   import type { HudWidget } from '../widgets/widget';
   import TrainingPanelGrid from './TrainingPanelGrid.svelte';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
   import type { TrainingCards } from './training-display';
+  import { blockStyle } from './block-style';
+  import type { HudPart } from './hud-parts';
   import type { TrainingGrid } from './training-grid';
   import {
     separateSummaries,
@@ -18,21 +19,23 @@
   interface Props {
     layout: CompanionStageLayout;
     cards: TrainingCards;
-    selectedPanel?: BuiltInBlock | 'panels';
-    oncard: (block: TrainingBlock) => void;
-    actions: Snippet;
+    selected?: TrainingBlock;
+    onselect: (block: TrainingBlock | undefined) => void;
+    names: Partial<Record<TrainingBlock, string>>;
     order: TrainingSection[];
     blocks: Record<TrainingSection, Snippet | undefined>;
-    stats: CareerStatKey[];
-    statCell: Snippet<[CareerStatKey]>;
+    parts: HudPart[];
+    partCell: Snippet<[HudPart]>;
+    headerWithoutStats: boolean;
     widgets: HudWidget[];
     widgetCell: Snippet<[HudWidget]>;
+    draw: Snippet<[BuiltInBlock]>;
     summaries: Partial<Record<TrainingBlock, string | undefined>>;
     onedit: () => void;
     editing: boolean;
     grid: TrainingGrid | undefined;
-    ongridchange: (grid: TrainingGrid) => void;
-    onreset?: () => void;
+    measured: TrainingGrid | undefined;
+    ongridchange: (grid: TrainingGrid | undefined, placed?: TrainingBlock) => void;
     onhide: (block: TrainingBlock) => void;
     oncancel: () => void;
   }
@@ -40,21 +43,23 @@
   let {
     layout,
     cards,
-    selectedPanel,
-    oncard,
-    actions,
+    selected,
+    onselect,
+    names,
     order,
     blocks,
-    stats,
-    statCell,
+    parts,
+    partCell,
+    headerWithoutStats,
     widgets,
     widgetCell,
+    draw,
     summaries,
     editing,
     grid,
     onedit,
+    measured,
     ongridchange,
-    onreset,
     onhide,
     oncancel
   }: Props = $props();
@@ -73,21 +78,23 @@
   <TrainingPanelGrid
     {layout}
     {cards}
-    {selectedPanel}
-    {oncard}
-    {actions}
+    {selected}
+    {onselect}
+    {names}
     {rows}
     {blocks}
-    {stats}
-    {statCell}
+    {parts}
+    {partCell}
+    {headerWithoutStats}
     widgets={visibleWidgets}
     {widgetCell}
+    {draw}
     {summaries}
     {onedit}
     {editing}
     {grid}
+    {measured}
     {ongridchange}
-    {onreset}
     {onhide}
     {oncancel}
   />
@@ -102,6 +109,9 @@
         {@const card = cards[block]}
         <div
           data-training-block={block}
+          data-heading={card?.heading}
+          style={blockStyle(card)}
+          class:bordered={card?.borderWidth !== undefined || card?.borderColor !== undefined}
           class:summary={card?.detail === 'summary'}
         >
           {#if card?.detail === 'summary'}
@@ -138,4 +148,5 @@
 
 <style>
   @import './training-layout.css';
+  @import './panel-appearance.css';
 </style>
