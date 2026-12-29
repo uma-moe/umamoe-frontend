@@ -4,7 +4,7 @@
   justify-content: center;
   gap: 4px;
   min-width: 0;
-  padding: 6px 9px;
+  padding: 5px var(--hero-edge, 10px);
   font-variant-numeric: tabular-nums;
   transition: background var(--duration-fast);
 }
@@ -87,6 +87,18 @@
 
 .stat-cell-row:not(:has(.stat-cell-left > *, .stat-cell-right)) {
   display: none;
+}
+
+.stat-cell-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stat-cell-label .stat-icon-img {
+  width: 14px;
+  height: 14px;
 }
 
 .stat-cell-foot {
@@ -238,7 +250,6 @@
 }
 
 :global([data-stage-layout='tall']) .stat-cell:not(.standalone) {
-  padding: 5px 6px;
   gap: 3px;
 }
 

@@ -161,7 +161,7 @@
     {:else if nearSafeCap}
       <span class="stat-safe-tag">≤{bar.safeCap}</span>
     {/if}
-    {#if showCaps}
+    {#if showCaps && (standalone || !(overSafeCap || nearSafeCap))}
       <span class="stat-cap-inline">/{bar.cap}</span>
     {/if}
   {/snippet}
@@ -212,9 +212,9 @@
     <div class="stat-cell-row">
       <span class="stat-cell-left">
         {#if numbers}
+          {@render statIconImage()}
           {@render statName()}
         {/if}
-        {@render statIconImage()}
         {#if numberStyle.position === 'inline'}
           <strong class="stat-val">{bar.value}</strong>
         {/if}
@@ -252,8 +252,11 @@
   {#if !standalone}
     {#if !numbers || showCaps || overSafeCap || nearSafeCap}
       <div class="stat-cell-foot">
-        {#if !numbers && !overSafeCap && !nearSafeCap}
-          {@render statName()}
+        {#if !numbers}
+          <span class="stat-cell-label">
+            {@render statIconImage()}
+            {@render statName()}
+          </span>
         {/if}
         {@render cap()}
       </div>
