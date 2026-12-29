@@ -1726,4 +1726,183 @@ describe('loop-aware spark scoring, presets, readiness, and persistence', () => 
     expect(odds.betterTargetsOneRollPct).toBeCloseTo(odds.neededTargetBuckets[3]!.cumAtLeastPct, 1);
     expect(odds.betterTargetsRemainingPct).toBeGreaterThan(odds.betterTargetsOneRollPct);
   });
+
+  it('prefers rarity 1 white skills for inverted skill pairs and resolves green uniques without factorsCatalog', () => {
+    const invertedSkills = new Map<number, SkillData>([
+      [201591, { skill_id: 201591, name: 'Uma Stan', rarity: 1, icon: 'utx_ico_skill_20011' }],
+      [201592, { skill_id: 201592, name: 'Superstan', rarity: 2, icon: 'utx_ico_skill_20012' }],
+      [201651, { skill_id: 201651, name: 'Slipstream', rarity: 1, icon: 'utx_ico_skill_20011' }],
+      [201652, { skill_id: 201652, name: 'Perfect Spot!', rarity: 2, icon: 'utx_ico_skill_20012' }],
+      [
+        201661,
+        { skill_id: 201661, name: "Playtime's Over!", rarity: 1, icon: 'utx_ico_skill_20011' }
+      ],
+      [201662, { skill_id: 201662, name: 'See Ya Later!', rarity: 2, icon: 'utx_ico_skill_20012' }],
+      [202341, { skill_id: 202341, name: 'Maestro of the Mud', rarity: 2, icon: '' }],
+      [202342, { skill_id: 202342, name: 'Muddy ◎', rarity: 1, icon: '' }],
+      [202343, { skill_id: 202343, name: 'Muddy ○', rarity: 1, icon: '' }],
+      [
+        100581,
+        {
+          skill_id: 100581,
+          name: 'I Never Goof Up!',
+          rarity: 5,
+          unique: true,
+          icon: 'utx_ico_skill_20013'
+        }
+      ],
+      [
+        110061,
+        {
+          skill_id: 110061,
+          name: 'Festive Miracle',
+          rarity: 5,
+          unique: true,
+          icon: 'utx_ico_skill_20023'
+        }
+      ]
+    ]);
+
+    expect(decodeFactorId(2015902, undefined, invertedSkills).name).toBe('Uma Stan');
+    expect(decodeFactorId(2016502, undefined, invertedSkills).name).toBe('Slipstream');
+    expect(decodeFactorId(2016602, undefined, invertedSkills).name).toBe("Playtime's Over!");
+    expect(decodeFactorId(2023402, undefined, invertedSkills).name).toBe('Muddy ○');
+    expect(decodeFactorId(10580101, undefined, invertedSkills).name).toBe('I Never Goof Up!');
+    expect(decodeFactorId(10060201, undefined, invertedSkills).name).toBe('Festive Miracle');
+
+    const odds = computeSparkRerollOdds({
+      factors: {
+        ...SAMPLE_CAREER_FACTORS,
+        card_id: 105801,
+        factors: [301, 3302, 10580101, 2015902, 2016502, 2016602],
+        candidate_factors: [],
+        skill_ids: [201591, 201652, 201662],
+        win_saddle_ids: []
+      },
+      targets: {
+        priority: 'balanced',
+        loopRole: 'none',
+        wantedBlueStats: new Set(),
+        wantedPinkKeys: new Set(),
+        wantedWhiteKeys: new Set()
+      },
+      skillsCatalog: invertedSkills
+    });
+
+    const candidateNames = odds.whiteCandidates
+      .filter((c) => c.kind === 'skill')
+      .map((c) => ({ name: c.name, procPct: c.procPct, stars: c.rolledStars }));
+    expect(candidateNames).toEqual(
+      expect.arrayContaining([
+        { name: 'Uma Stan', procPct: 20, stars: 2 },
+        { name: 'Slipstream', procPct: 40, stars: 2 },
+        { name: "Playtime's Over!", procPct: 40, stars: 2 }
+      ])
+    );
+  });
+
+  it('resolves won G1 races by saddle and group IDs without misindexing succession_factor and deduplicates abbreviated spark names', () => {
+    const factorsCatalog = new Map<number, MasterFactorEntry>([
+      [301, { id: 301, name: 'Power', factorType: 1, rarity: 1 }],
+      [3302, { id: 3302, name: 'Medium', factorType: 2, rarity: 2 }],
+      [10580101, { id: 10580101, name: 'I Never Goof Up!', factorType: 3, rarity: 1 }],
+      [1001002, { id: 1001002, name: 'Japanese Derby', factorType: 5, rarity: 2 }],
+      [1001603, { id: 1001603, name: 'Tenno Sho (Autumn)', factorType: 5, rarity: 3 }],
+      [1002201, { id: 1002201, name: 'Asahi Hai F.S.', factorType: 5, rarity: 1 }],
+      [1002402, { id: 1002402, name: 'Hopeful S.', factorType: 5, rarity: 2 }],
+      [1003001, { id: 1003001, name: 'Tokyo Daishoten', factorType: 5, rarity: 1 }]
+    ]);
+    const g1SaddleGroups = new Map<number, number>([
+      [12, 22],
+      [15, 30],
+      [34, 38]
+    ]);
+    const racePrograms = new Map<number, RaceProgramEntry>([
+      [
+        166,
+        {
+          id: '101001',
+          programId: 166,
+          raceInstanceId: 101001,
+          name: 'Tokyo Yushun (Japanese Derby)',
+          shortName: 'Japanese Derby',
+          grade: 'G1',
+          month: 5,
+          half: 2,
+          turnLabel: 'May Late',
+          years: ['classic'],
+          hasG1Spark: true,
+          g1SaddleId: 12,
+          g1GroupId: 22
+        }
+      ],
+      [
+        180,
+        {
+          id: '101601',
+          programId: 180,
+          raceInstanceId: 101601,
+          name: 'Tenno Sho (Autumn)',
+          shortName: 'Tenno Sho (Autumn)',
+          grade: 'G1',
+          month: 10,
+          half: 2,
+          turnLabel: 'Oct Late',
+          years: ['senior'],
+          hasG1Spark: true,
+          g1SaddleId: 15,
+          g1GroupId: 30
+        }
+      ],
+      [
+        192,
+        {
+          id: '102401',
+          programId: 192,
+          raceInstanceId: 102401,
+          name: 'Hopeful Stakes',
+          shortName: 'Hopeful Stakes',
+          grade: 'G1',
+          month: 12,
+          half: 2,
+          turnLabel: 'Dec Late',
+          years: ['junior'],
+          hasG1Spark: true,
+          g1SaddleId: 34,
+          g1GroupId: 38
+        }
+      ]
+    ]);
+
+    const odds = computeSparkRerollOdds({
+      factors: {
+        ...SAMPLE_CAREER_FACTORS,
+        card_id: 105801,
+        factors: [301, 3302, 10580101, 1001002, 1001603, 1002402],
+        candidate_factors: [],
+        skill_ids: [200332],
+        win_saddle_ids: [12, 15, 34]
+      },
+      targets: {
+        priority: 'balanced',
+        loopRole: 'none',
+        wantedBlueStats: new Set(),
+        wantedPinkKeys: new Set(),
+        wantedWhiteKeys: new Set()
+      },
+      factorsCatalog,
+      g1SaddleGroups,
+      racePrograms
+    });
+
+    const raceCandidates = odds.whiteCandidates.filter((c) => c.kind === 'race');
+    expect(raceCandidates).toHaveLength(3);
+    expect(raceCandidates.map((c) => ({ name: c.name, stars: c.rolledStars }))).toEqual(
+      expect.arrayContaining([
+        { name: 'Japanese Derby', stars: 2 },
+        { name: 'Tenno Sho (Autumn)', stars: 3 },
+        { name: 'Hopeful S.', stars: 2 }
+      ])
+    );
+  });
 });

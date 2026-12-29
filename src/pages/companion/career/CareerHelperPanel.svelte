@@ -59,6 +59,7 @@
   import { CAREER_STAT_KEYS, type CareerStatKey } from '@/components/game/career-types';
   import { statIcon, supportCardHalf, umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
+  import { factorOptions, loadFactors } from '@/lib/game-data/factors/factors';
   import {
     loadG1SaddleGroups,
     loadRaceProgramLookup,
@@ -175,6 +176,7 @@
     loadLocalAssetIndex,
     loadLocalEventEffectsCache,
     loadLocalMasterCatalog,
+    remoteFactorsToMasterCatalog,
     type LocalAssetIndex,
     type LocalMasterCatalogData
   } from './local-master';
@@ -294,6 +296,7 @@
   let remoteSkills = $state.raw<ReadonlyMap<number, SkillData>>(new Map());
   let remoteRacePrograms = $state.raw<ReadonlyMap<number, RaceProgramEntry>>(new Map());
   let remoteG1SaddleGroups = $state.raw<ReadonlyMap<number, number>>(new Map());
+  const remoteFactors = $derived(remoteFactorsToMasterCatalog(factorOptions()));
   let remoteLoaded = $state(false);
   let benchmarks = $state.raw<AnalyticsRollupEntry[]>([]);
   let paceStatus = $state<'loading' | 'ready' | 'error'>('loading');
@@ -402,7 +405,8 @@
       loadSupportCards(),
       loadSkills(),
       loadRaceProgramLookup(),
-      loadG1SaddleGroups()
+      loadG1SaddleGroups(),
+      loadFactors()
     ]).then(([charRes, suppRes, skillRes, raceRes, g1Res]) => {
       if (charRes.status === 'fulfilled') remoteCharacters = charRes.value;
       if (suppRes.status === 'fulfilled') {
@@ -443,6 +447,31 @@
       }
     });
 
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  $effect(() => {
+    const liveFactors = session.liveFactors;
+    if (!liveFactors || localCatalog?.factors.size) return;
+
+    loadRemoteCatalogFallback();
+    if (untrack(() => factorOptions().length === 0)) {
+      void loadFactors();
+    }
+
+    const connected = session.connectionState === 'connected';
+    const origin = session.companionHttpOrigin;
+    const region = session.livePacket?.region ?? session.liveTurn?.region ?? 'global';
+    if (!connected || !origin) return;
+
+    let cancelled = false;
+    void loadLocalMasterCatalog(origin, region).then((loaded) => {
+      if (!cancelled && loaded) {
+        localCatalog = loaded;
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -589,7 +618,7 @@
     g1SaddleGroups: localCatalog?.g1SaddleGroups.size
       ? localCatalog.g1SaddleGroups
       : remoteG1SaddleGroups,
-    factors: localCatalog?.factors,
+    factors: localCatalog?.factors.size ? localCatalog.factors : remoteFactors,
     uniqueCharas: localCatalog?.uniqueCharas,
     charaNames: localCatalog?.charaNames,
     eventTitles: localCatalog?.eventTitles,

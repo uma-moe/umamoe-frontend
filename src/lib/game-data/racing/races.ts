@@ -499,11 +499,31 @@ export interface RaceProgramEntry extends RaceBadgeData {
   fanCount?: number;
   fillyOnly?: boolean;
   hasG1Spark?: boolean;
+  g1SaddleId?: number;
+  g1GroupId?: number;
 }
 
 export async function loadRaceProgramLookup(): Promise<Map<number, RaceProgramEntry>> {
   const programs = new Map<number, RaceProgramEntry>();
   for (const race of await raceMappings()) {
+    const g1Saddle =
+      (race.win_saddles ?? []).find(
+        (saddle) =>
+          (saddle.win_saddle_type === 3 || saddle.win_saddle_type_label?.toUpperCase() === 'G1') &&
+          isSingleRaceSaddle(saddle)
+      ) ??
+      (race.win_saddles ?? []).find(
+        (saddle) =>
+          saddle.win_saddle_type === 3 || saddle.win_saddle_type_label?.toUpperCase() === 'G1'
+      );
+    const g1SaddleId =
+      g1Saddle && Number.isInteger(g1Saddle.saddle_id) && g1Saddle.saddle_id > 0
+        ? g1Saddle.saddle_id
+        : undefined;
+    const g1GroupId =
+      g1Saddle && typeof g1Saddle.group_id === 'number' && Number.isFinite(g1Saddle.group_id)
+        ? g1Saddle.group_id
+        : undefined;
     for (const program of race.schedule ?? []) {
       if (!program.program_id) continue;
       programs.set(program.program_id, {
@@ -517,7 +537,9 @@ export async function loadRaceProgramLookup(): Promise<Map<number, RaceProgramEn
         needFanCount:
           typeof program.need_fan_count === 'number' && Number.isFinite(program.need_fan_count)
             ? program.need_fan_count
-            : undefined
+            : undefined,
+        ...(g1SaddleId !== undefined ? { hasG1Spark: true, g1SaddleId } : {}),
+        ...(g1GroupId !== undefined ? { g1GroupId } : {})
       });
     }
   }
