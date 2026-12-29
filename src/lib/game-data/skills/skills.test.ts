@@ -190,39 +190,39 @@ it('returns null when any prerequisite in a multi-tier chain lacks a published c
   expect(skillPointTotal(catalog, [2001541])).toBeNull();
 });
 
-it('sorts by rarity, effect type and descending SP cost with stable ties and inherited uniques first', () => {
-  const entries: SkillData[] = [
-    { skill_id: 100001, name: 'Unique', rarity: 4, icon: '' },
-    { skill_id: 200001, name: 'Gold speed', rarity: 2, icon: '', baseCost: 180 },
-    { skill_id: 200002, name: 'Recover stamina', rarity: 2, icon: '', baseCost: 300 },
-    { skill_id: 200003, name: 'Speed down', rarity: 2, icon: '' },
-    { skill_id: 200004, name: 'Other gold', rarity: 2, icon: '' },
-    { skill_id: 200005, name: 'Normal speed', rarity: 1, icon: '', baseCost: 500 },
-    { skill_id: 200006, name: 'Another gold speed', rarity: 2, icon: '', baseCost: 120 },
-    {
-      skill_id: 200007,
-      name: 'Normal recovery',
-      description: 'Restore stamina',
-      rarity: 1,
-      icon: ''
-    },
-    { skill_id: 200008, name: 'Same cost gold speed', rarity: 2, icon: '', baseCost: 180 },
-    { skill_id: 200009, name: 'Unknown cost gold speed', rarity: 2, icon: '' }
-  ];
+it('lists skills in game order, mixing gold and white skills', () => {
+  const shootingStar = { skill_id: 100011, name: 'Shooting Star', rarity: 5, icon: '', order: 10 };
+  const standardDistance = { skill_id: 200132, name: 'White', rarity: 1, icon: '', order: 1400 };
+  const inBodyAndMind = { skill_id: 200511, name: 'Gold', rarity: 2, icon: '', order: 2250 };
+  const hydrate = { skill_id: 201352, name: 'Hydrate', rarity: 1, icon: '', order: 20810 };
+  const upcoming = { skill_id: 200001, name: 'Upcoming', rarity: 2, icon: '' };
+  const catalog = new Map<number, SkillData>(
+    [shootingStar, standardDistance, inBodyAndMind, hydrate, upcoming].map((entry) => [
+      entry.skill_id,
+      entry
+    ])
+  );
+  const ids = [99999999, 2000011, 2013521, 2005111, 2001321, 1000114];
 
-  const skillLookup = new Map(entries.map((entry) => [entry.skill_id, entry]));
-  const ids = [
-    2000051, 2000031, 2000021, 9000013, 1000012, 2000091, 2000061, 2000011, 2000041, 99999999,
-    2000071, 2000081
-  ];
-
-  expect(sortEncodedSkills(skillLookup, ids)).toEqual([
-    1000012, 9000013, 2000011, 2000081, 2000061, 2000091, 2000021, 2000031, 2000041, 2000051,
-    2000071, 99999999
+  expect(sortEncodedSkills(catalog, ids)).toEqual([
+    1000114, 2001321, 2005111, 2013521, 2000011, 99999999
   ]);
-  expect(ids[0]).toBe(2000051);
-  expect(resolveEncodedSkill(skillLookup, 9000013)).toMatchObject({
-    skill: entries[0],
+  expect(ids[0]).toBe(99999999);
+});
+
+it('lists an inherited unique after the owned one, even with a lower ID', () => {
+  const shootingStar = { skill_id: 100011, name: 'Shooting Star', rarity: 5, icon: '', order: 10 };
+  const owned = { skill_id: 100241, name: 'Owned unique', rarity: 5, icon: '', order: 10 };
+  const white = { skill_id: 200132, name: 'White', rarity: 1, icon: '', order: 1400 };
+  const catalog = new Map<number, SkillData>(
+    [shootingStar, owned, white].map((entry) => [entry.skill_id, entry])
+  );
+
+  expect(sortEncodedSkills(catalog, [2001321, 9000113, 1002414])).toEqual([
+    1002414, 9000113, 2001321
+  ]);
+  expect(resolveEncodedSkill(catalog, 9000113)).toMatchObject({
+    skill: shootingStar,
     inherited: true,
     level: 3
   });
@@ -251,11 +251,10 @@ it('normalizes legacy boolean flags and metadata-derived unique skills like Angu
   const skillLookup = await loadSkills();
   expect(skillLookup.get(100011)).toMatchObject({ name: 'Shooting Star', unique: true });
   expect(skillRarity(skillLookup.get(100011), false)).toBe('unique-main');
-  expect(sortEncodedSkills(skillLookup, [200011, 100011])).toEqual([100011, 200011]);
   expect(skillLookup.get(100011)?.icon).toBe('utx_ico_skill_20013.png');
 });
 
-it('classifies and sorts evolved skills cleanly without confusing them with inherited uniques', () => {
+it('classifies evolved skills without confusing them with inherited uniques', () => {
   const charEvo: SkillData = { skill_id: 100101111, name: 'Gluttonous Ruler', rarity: 6, icon: '' };
   const preMasterEvo: SkillData = {
     skill_id: 100101211,
@@ -290,9 +289,6 @@ it('classifies and sorts evolved skills cleanly without confusing them with inhe
     skill: successionEvo,
     inherited: false
   });
-  expect(sortEncodedSkills(lookup, [2005111, 100101111, 1000111])).toEqual([
-    1000111, 100101111, 2005111
-  ]);
 });
 
 it('normalizes evolution metadata and prices evolved skills through their base skill', () => {
@@ -326,7 +322,7 @@ it('normalizes evolution metadata and prices evolved skills through their base s
   expect(skillSearchKeywords(gold, lookup)).toBe('skill 201351');
 });
 
-it('sorts skills by full effective SP, handles rarity 5 uniques, and prices evolved 3-tier chains', () => {
+it('handles rarity 5 uniques and prices evolved 3-tier chains', () => {
   const catalog = new Map<number, SkillData>(
     [
       normalizeSkill({ skill_id: 100991, name: 'Shine On, Tomakomai!', rarity: 5 }),
@@ -384,8 +380,4 @@ it('sorts skills by full effective SP, handles rarity 5 uniques, and prices evol
   // Rarity 5 unique costs 0 SP even when the unique flag is absent, and Firm Course Evo inherits 90 + 110 + 130 = 330.
   expect(skillRarity(catalog.get(100991), false)).toBe('unique-main');
   expect(skillPointTotal(catalog, [1009911, 1006611111])).toBe(330);
-  // Firm Course Menace (330 effective SP) sorts ahead of Concentration (280 effective SP) despite lower direct baseCost (130 vs 140).
-  expect(sortEncodedSkills(catalog, [2004311, 2001541, 1009911])).toEqual([
-    1009911, 2001541, 2004311
-  ]);
 });

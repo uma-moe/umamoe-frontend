@@ -1,5 +1,6 @@
 import { resourceCache } from '@/services/resources/resource-cache';
 import { upgradedSkill } from './skill-groups';
+import { compareByGameOrder } from './skill-order';
 
 export interface SkillData {
   skill_id: number;
@@ -187,40 +188,23 @@ export function resolveEncodedSkill(
   return { skill, level: Math.max(1, encodedId % 10 || 1), inherited: Boolean(skill?.inherited) };
 }
 
+const INHERITED_UNIQUE_ORDER = 30;
+
+/** Encoded skills in the order the game lists them. Skills missing from the catalog go last. */
 export function sortEncodedSkills(skills: ReadonlyMap<number, SkillData>, ids: number[]): number[] {
-  function bucket(skill: SkillData | undefined, inherited: boolean): number {
-    if (!skill) return 99;
-    if (isUniqueSkill(skill)) return inherited ? 1 : 0;
-    const text = [skill.name, skill.effect, skill.description, skill.conditions, skill.icon]
-      .join(' ')
-      .toLowerCase();
+  function listedSkill(id: number): SkillData | undefined {
+    const { skill, inherited } = resolveEncodedSkill(skills, id);
 
-    const type =
-      /speed down|decrease(?:s|d)? .*speed|lower(?:s|ed)? .*speed|slow(?:s|ed)?|hesitat|intimidat|disorient|drain|debuff|fatigue.*(?:opponent|enemy|rival)|(?:opponent|enemy|rival).*fatigue/.test(
-        text
-      )
-        ? 2
-        : /stamina recovery|recover(?:s|ed)? stamina|recover endurance|restore(?:s|d)? stamina|regain|decrease fatigue|reduce fatigue|harder to tire/.test(
-              text
-            )
-          ? 1
-          : /speed|velocity|target speed|current speed/.test(text)
-            ? 0
-            : 3;
-
-    return (isEvoSkill(skill) ? 2 : skill.rarity === 2 ? 6 : 10) + type;
+    // An inherited unique resolves to the original one, which has the order of an owned unique.
+    return skill && inherited ? { ...skill, order: INHERITED_UNIQUE_ORDER } : skill;
   }
 
   return ids
-    .map((id) => {
-      const { skill, inherited } = resolveEncodedSkill(skills, id);
-      return {
-        id,
-        bucket: bucket(skill, inherited),
-        cost: skillPointTotal(skills, [id]) ?? skill?.baseCost ?? -1
-      };
+    .map((id) => ({ id, skill: listedSkill(id) }))
+    .sort((a, b) => {
+      if (!a.skill || !b.skill) return Number(!a.skill) - Number(!b.skill);
+      return compareByGameOrder(a.skill, b.skill);
     })
-    .sort((a, b) => a.bucket - b.bucket || b.cost - a.cost)
     .map(({ id }) => id);
 }
 
