@@ -4,24 +4,32 @@
   flex-direction: column;
   gap: 0;
   min-width: 0;
+  /* Every band starts at the same edge, and the vitals share two rows. */
+  --hero-edge: 10px;
+  --vital-top: calc(var(--font-sm) * 1.3);
+  --vital-bottom: max(14px, calc(var(--font-sm) * 1.1));
+}
+
+:global([data-stage-layout='tall']) .cockpit-hero {
+  --hero-edge: 8px;
 }
 
 .hero-status-bar {
   --control-height: var(--companion-control-height);
   box-sizing: border-box;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 32px;
-  padding: 2px 10px;
+  padding: 2px var(--hero-edge);
   min-width: 0;
 }
 
 .hero-status-left {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px 12px;
   flex-wrap: wrap;
   min-width: 0;
   flex: 1 1 auto;
@@ -35,6 +43,18 @@
   border-radius: 0;
   background: none;
   font-size: var(--font-sm);
+}
+
+.hero-mood {
+  display: inline-flex;
+}
+
+.hero-status-left :global(.mood-pill.compact),
+.hero-quiet-cal,
+.hero-turn-tag,
+.hero-ending-tag,
+.stat-pace {
+  line-height: 1.3;
 }
 
 .hero-quiet-cal {
@@ -52,7 +72,7 @@
   .hero-status-bar {
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px;
+    gap: 4px 10px;
   }
 
   .hero-status-left {
@@ -69,7 +89,7 @@
     display: flex;
     flex-wrap: wrap;
     flex-basis: 100%;
-    gap: 4px;
+    gap: 4px 12px;
   }
 }
 
@@ -78,20 +98,11 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: max(22px, 1.3em);
-  padding: 0 7px;
-  border-radius: var(--radius-pill);
   font-size: var(--font-xs);
   font-weight: 700;
-  line-height: 1;
+  line-height: 1.3;
+  color: var(--color-text);
   white-space: nowrap;
-  flex: none;
-}
-
-.cond-chip-img {
-  width: 12px;
-  height: 12px;
-  object-fit: contain;
   flex: none;
 }
 
@@ -102,9 +113,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cond-chip {
-  background: var(--surface-3);
-  color: var(--color-text);
+.cond-chip:is(.cond-chip--warning, .cond-chip--danger) {
+  min-height: max(20px, 1.3em);
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
 }
 
 .cond-chip--warning {
@@ -124,7 +136,7 @@
 .hero-status-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
   min-height: 24px;
   flex: none;
 }
@@ -200,9 +212,8 @@
 .vital-cell {
   display: flex;
   align-items: center;
-  padding: 4px 10px;
+  padding: 5px var(--hero-edge);
   min-width: 0;
-  min-height: 36px;
   box-sizing: border-box;
 }
 
@@ -213,6 +224,21 @@
 .vital-energy {
   display: block;
   align-self: center;
+}
+
+.vital-energy :global(.energy-head) {
+  height: var(--vital-top);
+  min-height: 0;
+}
+
+.vital-energy :global(.energy-bar.thick .energy-label) {
+  font-size: var(--font-xs);
+  color: var(--color-text-subtle);
+}
+
+.vital-energy :global(.energy-bar.thick .energy-track) {
+  box-sizing: border-box;
+  height: var(--vital-bottom);
 }
 
 .vital-energy,
@@ -248,27 +274,15 @@
 .metric-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  height: var(--vital-top);
   font-size: var(--font-xs);
   font-weight: 700;
   color: var(--color-text-subtle);
   line-height: 1;
 }
 
-.metric-label-icon {
-  width: 12px;
-  height: 12px;
-  object-fit: contain;
-  flex: none;
-}
-
-.metric-label :global(svg) {
-  color: var(--color-text-muted);
-  flex: none;
-}
-
 .metric-val {
-  min-height: calc(var(--font-xs) * 1.3);
+  min-height: var(--vital-bottom);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -282,7 +296,6 @@
   flex: 0 0 var(--rating-width);
   justify-content: flex-end;
   min-width: 0;
-  padding: 4px 10px 4px 8px;
 }
 
 .rating-top-line {
@@ -297,7 +310,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -309,6 +322,7 @@
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
+  min-height: var(--vital-top);
   width: 100%;
 }
 
@@ -349,6 +363,7 @@
 .rating-progress-row {
   display: flex;
   align-items: center;
+  height: var(--vital-bottom);
   width: 100%;
   min-width: 0;
 }
@@ -414,10 +429,10 @@
   align-items: center;
   margin-top: auto;
   gap: 6px;
-  padding: 4px 10px;
+  padding: 4px var(--hero-edge);
   border-top: 1px solid var(--border-subtle);
   font-size: var(--font-sm);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.25;
   color: var(--color-text);
   min-width: 0;
@@ -467,29 +482,14 @@
 }
 
 :global([data-stage-layout='tall']) .hero-status-bar {
-  padding: 4px 8px;
+  padding-block: 4px;
   gap: 6px;
-}
-
-:global([data-stage-layout='tall']) .cond-chip {
-  height: 20px;
-  padding: 0 6px;
-  gap: 3px;
-  font-size: var(--font-xs);
 }
 
 :global([data-stage-layout='tall']) .hero-vitals-band {
   --points-width: 82px;
   --fans-width: 64px;
-  --rating-width: max(178px, 8em);
-}
-
-:global([data-stage-layout='tall']) .hero-vitals-band .vital-cell {
-  padding: 4px 7px;
-}
-
-:global([data-stage-layout='tall']) .rating-block {
-  padding: 4px 8px 4px 7px;
+  --rating-width: max(198px, 8em);
 }
 
 :global([data-stage-layout='tall']) .metric-item {
@@ -573,8 +573,8 @@
 .reading .hero-conditions {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 4px 12px;
+  padding: 4px var(--hero-edge);
 }
 
 .reading > :global(.mood-pill.compact) {

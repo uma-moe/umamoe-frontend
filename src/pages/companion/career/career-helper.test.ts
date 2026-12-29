@@ -54,6 +54,9 @@ import {
   computeGrandMastersDuel,
   computeRunCounters,
   decodeConditions,
+  chainStepFromStory,
+  eventNames,
+  fillGaps,
   estimateFacilityUpgradeProgress,
   formatCareerCalendar,
   resolveNpcInfo,
@@ -3065,5 +3068,55 @@ describe('career-planner UmaLadder calculations', () => {
       expect(restored.offers.find((o) => o.skillId === lockedId)?.locked).toBe(true);
       expect(restored.offers.some((o) => o.skillId === skippedId)).toBe(false);
     }
+  });
+});
+
+describe('event names', () => {
+  const cards = new Map<number, SupportCardData>([
+    [30137, { id: '30137', name: 'The Ancestors', rarity: 3, type: 'friend', release_date: '' }]
+  ]);
+  const skills = new Map<number, SkillData>([
+    [200999, { skill_id: 200999, name: 'New Skill', rarity: 1, icon: '' }]
+  ]);
+
+  function named(displayId: number, id: number, second = 0) {
+    const gain = {
+      display_id: displayId,
+      effect_value_0: id,
+      effect_value_1: second,
+      effect_value_2: 0
+    };
+    return eventNames({
+      choices: [{ choice_number: 1, branches: [{ branch_index: 0, gains: [gain] }] }],
+      catalog: {
+        characters: new Map(),
+        supportCards: fillGaps(new Map(), cards),
+        skills: fillGaps(
+          new Map([[1, { skill_id: 1, name: 'Old Skill', rarity: 1, icon: '' }]]),
+          skills
+        ),
+        racePrograms: new Map()
+      },
+      deckPartners: [],
+      scenarioId: 5
+    });
+  }
+
+  it('finds partners by support card or scenario ID', () => {
+    expect(named(4, 30137, 5).charaNames.get(30137)).toBe('The Ancestors');
+    expect(named(4, 102, 5).charaNames.get(102)).toBe('Director Akikawa');
+  });
+
+  it('finds skills and conditions that the local master does not have', () => {
+    expect(named(6, 200999, 1).skills.get(200999)?.name).toBe('New Skill');
+    expect(named(31, 1, 200999).skills.get(200999)?.name).toBe('New Skill');
+    expect(named(9, 8).conditions.get(8)).toBe('Charming');
+  });
+
+  it('reads the chain step from the story when the chain list is missing', () => {
+    expect(chainStepFromStory(830137004, 30137)).toEqual({ step: 4, total: 5 });
+    expect(chainStepFromStory(830028002, 30028)).toEqual({ step: 2, total: 3 });
+    expect(chainStepFromStory(801028002, 30028)).toBeNull();
+    expect(chainStepFromStory(830028002, 0)).toBeNull();
   });
 });

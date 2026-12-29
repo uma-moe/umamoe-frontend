@@ -2,7 +2,6 @@
   import type { Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
   import type { IconName } from '@/components/icon-types';
-  import { SKILL_POINTS_ICON } from '@/lib/game-assets/art-links';
   import {
     nextRankProgress,
     type CareerAdvisory,
@@ -108,17 +107,8 @@
   });
 
   interface ConditionPresentation {
-    kind:
-      | 'fast-learner'
-      | 'charming'
-      | 'hot-topic'
-      | 'practice-good'
-      | 'bright'
-      | 'warning'
-      | 'danger'
-      | 'neutral';
+    kind: 'good' | 'warning' | 'danger';
     icon?: IconName;
-    useSpIcon?: boolean;
     hint?: string;
     tooltip: string;
   }
@@ -180,36 +170,31 @@
         };
       case 7:
         return {
-          kind: 'fast-learner',
-          useSpIcon: true,
+          kind: 'good',
           hint: '-10% SP',
           tooltip: 'Fast Learner: -10% skill point cost on all skills'
         };
       case 8:
         return {
-          kind: 'charming',
-          icon: 'heart',
+          kind: 'good',
           hint: '+2 bond',
           tooltip: 'Charming: +2 extra bond gain when training with partners'
         };
       case 9:
         return {
-          kind: 'hot-topic',
-          icon: 'users',
+          kind: 'good',
           hint: '+2 staff',
           tooltip: 'Hot Topic: +2 bond gain with Director Akikawa and reporters'
         };
       case 10:
         return {
-          kind: 'practice-good',
-          icon: 'trending-up',
+          kind: 'good',
           hint: '-2% fail',
           tooltip: 'Practice Perfect: lowers training failure rate by 2%'
         };
       case 11:
         return {
-          kind: 'practice-good',
-          icon: 'trending-up',
+          kind: 'good',
           hint: '-5% fail',
           tooltip: 'Practice Perfect+: lowers training failure rate by 5%'
         };
@@ -222,8 +207,7 @@
         };
       case 13:
         return {
-          kind: 'bright',
-          icon: 'star',
+          kind: 'good',
           hint: 'Buff',
           tooltip: 'Shining Brightly: positive career condition active'
         };
@@ -252,8 +236,7 @@
           };
         }
         return {
-          kind: 'neutral',
-          icon: 'star',
+          kind: 'good',
           tooltip: cond.label
         };
     }
@@ -325,17 +308,7 @@
           ? `Unspent skill points (preview ${projectedSpDelta > 0 ? `+${projectedSpDelta}` : projectedSpDelta})`
           : 'Unspent skill points'}
       >
-        <span class="metric-label">
-          <span>SP</span>
-          <img
-            class="metric-label-icon"
-            src={SKILL_POINTS_ICON}
-            alt=""
-            width="12"
-            height="12"
-            decoding="async"
-          />
-        </span>
+        <span class="metric-label">SP</span>
         <strong class="metric-val">
           <span>{skillPoints.toLocaleString('en-US')}</span>
           {#if projectedSpDelta !== null && projectedSpDelta !== 0}
@@ -356,13 +329,7 @@
         class="vital-cell metric-item metric-fans"
         title={`Fans: ${fans.toLocaleString('en-US')} (${wins}W / ${races}R)`}
       >
-        <span class="metric-label">
-          <span>Fans</span>
-          <Icon
-            name="users"
-            size={11}
-          />
-        </span>
+        <span class="metric-label">Fans</span>
         <strong class="metric-val">
           <span>{compactFans}</span>
         </strong>
@@ -447,16 +414,7 @@
         class={`cond-chip cond-chip--${pres.kind}`}
         title={pres.tooltip}
       >
-        {#if pres.useSpIcon}
-          <img
-            class="cond-chip-img"
-            src={SKILL_POINTS_ICON}
-            alt=""
-            width="12"
-            height="12"
-            decoding="async"
-          />
-        {:else if pres.icon}
+        {#if pres.icon}
           <Icon
             name={pres.icon}
             size={11}
@@ -477,10 +435,12 @@
     class={`hero-advisory-bar hero-advisory-bar--${item.tone}`}
     title={item.text}
   >
-    <Icon
-      name={item.tone === 'warning' ? 'warning' : 'star'}
-      size={12}
-    />
+    {#if item.tone === 'warning'}
+      <Icon
+        name="warning"
+        size={12}
+      />
+    {/if}
     <span class="hero-advisory-text">{item.text}</span>
   </div>
 {/snippet}
@@ -535,7 +495,10 @@
           </span>
         {/if}
         {#if display.mood}
-          <span data-part="mood">
+          <span
+            data-part="mood"
+            class="hero-mood"
+          >
             <MoodBadge
               {mood}
               compact

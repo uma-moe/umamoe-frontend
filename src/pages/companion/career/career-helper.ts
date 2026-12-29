@@ -4481,6 +4481,77 @@ const SAMPLE_SKILL_FALLBACKS: ReadonlyArray<readonly [number, string, number, nu
   [201651, 'Slipstream', 1, 20011]
 ];
 
+/** The step of a support card's own story, from an ID such as 830137004, when no chain list has it. */
+export function chainStepFromStory(
+  storyId: number,
+  supportCardId: number,
+  partner?: Pick<CareerDeckPartner, 'chainTotal' | 'isFriendOrGroup'>
+) {
+  const step = storyId - 800_000_000 - supportCardId * 1000;
+  const total = Math.max(partner?.chainTotal ?? 0, partner?.isFriendOrGroup ? 5 : 3);
+  if (supportCardId <= 0 || step < 1 || step > 5) return null;
+
+  return { step, total: step > total ? 5 : total };
+}
+
+/** The local master can be older than the site data, so each fills the gaps of the other. */
+export function fillGaps<T>(
+  local: ReadonlyMap<number, T> | undefined,
+  remote: ReadonlyMap<number, T>
+): ReadonlyMap<number, T> {
+  return local?.size ? new Map([...remote, ...local]) : remote;
+}
+
+/** Effects whose first value is a partner. */
+const PARTNER_EFFECT_IDS = new Set([4, 5, 11, 27, 29, 35, 36]);
+const SKILL_EFFECT_IDS = new Set([6, 7, 31, 32, 58]);
+
+/**
+ * Names every partner, skill and condition in the choices of an event. The game can name a partner
+ * by character, support card, deck position or scenario ID.
+ */
+export function eventNames({
+  choices,
+  catalog,
+  deckPartners,
+  scenarioId
+}: {
+  choices: readonly ChoiceRewardOptionPayload[];
+  catalog: CareerGameCatalog;
+  deckPartners: readonly CareerDeckPartner[];
+  scenarioId: number;
+}) {
+  const charaNames = new Map(catalog.charaNames);
+  const skills = new Map(catalog.skills);
+  const conditions = new Map(
+    Object.entries(CONDITION_MAP).map(([id, { label }]) => [Number(id), label])
+  );
+  for (const [id, label] of catalog.conditions ?? []) conditions.set(id, label);
+
+  for (const gain of choices.flatMap(({ branches }) => branches.flatMap(({ gains }) => gains))) {
+    const id = gain.effect_value_0;
+    if (PARTNER_EFFECT_IDS.has(gain.display_id) && id > 0 && !charaNames.has(id)) {
+      const name =
+        deckPartners.find((partner) => partner.supportCardId === id || partner.charaId === id)
+          ?.name ??
+        catalog.supportCards.get(id)?.name ??
+        resolveNpcInfo(id, scenarioId, catalog)?.name;
+      if (name) charaNames.set(id, name);
+    }
+
+    if (!SKILL_EFFECT_IDS.has(gain.display_id)) continue;
+
+    for (const skillId of [id, gain.effect_value_1, gain.effect_value_2]) {
+      if (skillId < 10_000 || skills.has(skillId)) continue;
+
+      const skill = resolveEncodedSkill(catalog.skills, skillId).skill;
+      if (skill) skills.set(skillId, skill);
+    }
+  }
+
+  return { charaNames, skills, conditions };
+}
+
 export function withSampleCatalogFallbacks(catalog: CareerGameCatalog): CareerGameCatalog {
   const supportCards = new Map(catalog.supportCards);
   for (const card of SAMPLE_SUPPORT_CARD_FALLBACKS) {
