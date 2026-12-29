@@ -146,7 +146,7 @@
             {#if stat.rankScore !== undefined}
               <RankBadge
                 score={stat.rankScore}
-                size="sm"
+                size="md"
               />
             {/if}
             <span class="full-value">{stat.value}</span>
@@ -324,16 +324,21 @@
     font-size: 0.6875rem;
   }
   .rated {
-    flex-grow: 1.4;
+    flex: 1.4 0 102px;
   }
   .rated dd {
     display: flex;
     align-items: center;
     gap: 6px;
+    overflow: visible;
   }
-  .rated :global(.rank--sm) {
-    width: 22px;
-    height: 22px;
+  /* As tall as the uma's portrait: centered on label and value without making the row taller. */
+  .rated :global(.rank--md) {
+    position: relative;
+    top: -8px;
+    width: 40px;
+    height: 40px;
+    margin-block: -10px;
   }
   .identity {
     min-width: 0;
@@ -412,6 +417,30 @@
   .positive dd {
     color: #66bb6a;
   }
+  /* Beside an uma, narrower rows take the short labels first and then a second line. */
+  @container leader-row (max-width: 1240px) {
+    .with-uma dt:has(.mobile-value) .full-value {
+      display: none;
+    }
+    .with-uma dt .mobile-value {
+      display: inline;
+    }
+  }
+  @container leader-row (max-width: 1080px) {
+    .with-uma {
+      flex-wrap: wrap;
+      row-gap: 0.5rem;
+    }
+    .with-uma .identity {
+      flex: 1;
+    }
+    .with-uma dl,
+    .with-uma:not(.clickable) dl {
+      order: 1;
+      flex-basis: 100%;
+      margin-right: 0;
+    }
+  }
   article > button {
     width: 36px;
     height: 36px;
@@ -476,12 +505,17 @@
       flex-basis: 100%;
       margin-right: 0;
     }
+    .rated {
+      flex-basis: 66px;
+    }
     .rated dd {
       gap: 3px;
     }
-    .rated :global(.rank--sm) {
-      width: 18px;
-      height: 18px;
+    .rated :global(.rank--md) {
+      top: -5px;
+      width: 26px;
+      height: 26px;
+      margin-block: -6px;
     }
     /* The row itself is the touch target. */
     .clickable > button {

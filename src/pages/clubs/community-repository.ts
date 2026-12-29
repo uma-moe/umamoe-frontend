@@ -46,6 +46,7 @@ interface RawRanking {
   power?: number | null;
   guts?: number | null;
   wiz?: number | null;
+  effective_sp?: number | null;
   skills?: number[] | null;
 }
 
@@ -112,7 +113,7 @@ function rankingStats(raw: RawRanking, query: RankingQuery): TrainerRanking['sta
 
   if (query.tab === 'umas') {
     const stat = (label: string, value: number | null | undefined) =>
-      metric(label, value, '', false, false);
+      metric(label, value, '', query.sortBy === label.toLowerCase(), false);
 
     return [
       { ...metric('Rating', raw.rank_score, '', true, false), rankScore: raw.rank_score },
@@ -277,6 +278,7 @@ export const communityRepository = {
           circleName: entry.circle_name ?? undefined,
           cardId: entry.card_id,
           hasUmaDetails: entry.speed != null,
+          effectiveSp: entry.effective_sp ?? undefined,
           skills: entry.skills ?? undefined,
           rank: rankingRank(entry, query),
           stats: rankingStats(entry, query)

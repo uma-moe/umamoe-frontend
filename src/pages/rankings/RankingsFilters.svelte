@@ -5,7 +5,7 @@
   import type { RankingTab } from '@/pages/clubs/community-types';
   import type { CharacterData } from '@/lib/game-data/characters';
   import RankingsUmaSelect from './RankingsUmaSelect.svelte';
-  import { months } from './rankings-options';
+  import { months, umaSortOptions } from './rankings-options';
 
   interface Props {
     tab: RankingTab;
@@ -14,6 +14,7 @@
     year: string;
     alltimeSort: string;
     gainsSort: string;
+    umaSort: string;
     cardId: number | undefined;
     characters: Map<number, CharacterData>;
     charactersError: string;
@@ -31,6 +32,7 @@
     year = $bindable(),
     alltimeSort = $bindable(),
     gainsSort = $bindable(),
+    umaSort = $bindable(),
     cardId = $bindable(),
     characters,
     charactersError,
@@ -96,6 +98,15 @@
         {characters}
         error={charactersError}
         onretry={oncharactersretry}
+        onchange={onfilterchange}
+      />
+      <SelectField
+        id="ranking-uma-sort"
+        label="Rank by"
+        hideLabel
+        prefixIcon="sort"
+        options={umaSortOptions}
+        bind:value={umaSort}
         onchange={onfilterchange}
       />
     {:else}

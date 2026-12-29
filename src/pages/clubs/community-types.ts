@@ -53,6 +53,8 @@ export interface TrainerRanking {
   }>;
   /** False when the trainer hides her details or they could not be read. */
   hasUmaDetails?: boolean;
+  /** Skill points her learned skills cost without discounts. */
+  effectiveSp?: number;
   /** Her learned skills as skill id * 10 + level. */
   skills?: number[];
 }

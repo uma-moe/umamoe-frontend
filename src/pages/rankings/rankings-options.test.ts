@@ -7,13 +7,23 @@ describe('rankingQueryFromSearch', () => {
   it('ranks the best umas of all trainers without an outfit', () => {
     const query = rankingQueryFromSearch('?tab=umas&sortBy=gain_7d&month=3', today);
 
-    expect(query).toEqual({ tab: 'umas', page: 0, pageSize: 100, query: undefined });
+    expect(query).toEqual({
+      tab: 'umas',
+      page: 0,
+      pageSize: 100,
+      query: undefined,
+      sortBy: 'rating'
+    });
   });
 
   it('reads the outfit, page and search of an uma board', () => {
     const query = rankingQueryFromSearch('?tab=umas&uma=100101&page=2&query=Sirius', today);
 
     expect(query).toMatchObject({ tab: 'umas', cardId: 100101, page: 2, query: 'Sirius' });
+  });
+
+  it('sorts an uma board by a stat', () => {
+    expect(rankingQueryFromSearch('?tab=umas&sortBy=stamina', today).sortBy).toBe('stamina');
   });
 
   it('ignores an outfit that is not a card id', () => {
