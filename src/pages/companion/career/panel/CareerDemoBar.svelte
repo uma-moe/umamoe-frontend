@@ -42,9 +42,9 @@
   ];
 
   const samplePageOptions = [
-    { value: 'turn', label: 'Mid-Career', short: 'Run' },
-    { value: 'finish', label: '1. Career Finish', short: 'Finish' },
-    { value: 'sparks', label: '2. Spark Reroll', short: 'Sparks' }
+    { value: 'turn', label: 'Mid-career', short: 'Run' },
+    { value: 'finish', label: 'Career finish', short: 'Finish' },
+    { value: 'sparks', label: 'Spark reroll', short: 'Sparks' }
   ];
 </script>
 

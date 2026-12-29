@@ -1,0 +1,5 @@
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6em), 1fr));
+  gap: 0 8px;
+}

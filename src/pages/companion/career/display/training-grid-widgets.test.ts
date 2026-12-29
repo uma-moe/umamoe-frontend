@@ -8,7 +8,7 @@ import {
   populateTrainingGrid,
   readLegacyTrainingGrid,
   readTrainingGrid,
-  removeGridWidget,
+  removeGridBlock,
   retainHiddenBlocks,
   splitStats,
   type TrainingGrid
@@ -79,7 +79,7 @@ describe('Career Helper custom widget placement', () => {
     for (const block of TRAINING_BLOCKS) grid[block] = slot;
 
     const promoted = bringPanelToFront(grid, 'header');
-    const reduced = removeGridWidget(promoted, 'widget1');
+    const reduced = removeGridBlock(promoted, 'widget1');
 
     expect(promoted.header?.layer).toBe(TRAINING_BLOCKS.length);
     expect(reduced?.widget1).toBeUndefined();
@@ -90,9 +90,9 @@ describe('Career Helper custom widget placement', () => {
   it('removes the last slot and leaves absent or unrelated grids untouched', () => {
     const grid = { header };
 
-    expect(removeGridWidget({ widget1: slot }, 'widget1')).toBeUndefined();
-    expect(removeGridWidget(undefined, 'widget1')).toBeUndefined();
-    expect(removeGridWidget(grid, 'widget1')).toBe(grid);
+    expect(removeGridBlock({ widget1: slot }, 'widget1')).toBeUndefined();
+    expect(removeGridBlock(undefined, 'widget1')).toBeUndefined();
+    expect(removeGridBlock(grid, 'widget1')).toBe(grid);
   });
 
   it('only accepts known widget slots in the current grid format', () => {

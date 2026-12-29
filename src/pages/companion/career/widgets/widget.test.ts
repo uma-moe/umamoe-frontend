@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hideTrainingBlock, readTrainingDisplay, updateWidgets } from '../display/training-display';
+import { setBlockVisible, readTrainingDisplay, updateWidgets } from '../display/training-display';
 import { MAX_WIDGET_CSS, MAX_WIDGET_SOURCE, readWidgets } from './widget';
 import { energyWidget } from './widget-example';
 
@@ -14,7 +14,7 @@ describe('local HUD widgets', () => {
       grids: { tall: { widget1: slot }, wide: { widget1: { ...slot, x: 120 } } }
     });
 
-    const hidden = hideTrainingBlock(saved, widget.id);
+    const hidden = setBlockVisible(saved, widget.id, false);
     const restored = readTrainingDisplay(JSON.parse(JSON.stringify(hidden)));
 
     expect(saved.widgets[0]?.visible).toBe(true);

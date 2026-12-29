@@ -228,7 +228,7 @@
   .insp-title-group h3 {
     margin: 0;
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
     flex: none;
@@ -236,7 +236,7 @@
 
   .insp-turn-tag {
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text-muted);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -314,14 +314,9 @@
   }
 
   .insp-stat-cell strong {
-    color: #4ade80;
-    font-weight: 800;
+    color: var(--hud-good);
+    font-weight: 700;
   }
-
-  :global(:root[data-theme='light']) .insp-stat-cell strong {
-    color: #15803d;
-  }
-
   .insp-stat-cell.is-zero {
     opacity: 0.55;
   }
@@ -341,7 +336,7 @@
 
   .insp-stat-total strong {
     color: var(--color-text);
-    font-weight: 800;
+    font-weight: 700;
   }
 
   .insp-apt-list {
@@ -400,14 +395,14 @@
     gap: 5px;
     min-height: 20px;
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text-muted);
     white-space: nowrap;
   }
 
   .insp-sp-saved {
     color: var(--accent-success);
-    font-weight: 800;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
 
@@ -448,7 +443,7 @@
   }
 
   .insp-hint-sp {
-    font-weight: 800;
+    font-weight: 700;
     color: var(--accent-success);
     white-space: nowrap;
   }

@@ -43,7 +43,7 @@
 .finish-identity h2 {
   margin: 0;
   font-size: var(--font-lg);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 1.4;
   color: var(--color-text);
   white-space: nowrap;
@@ -162,7 +162,7 @@
 
 .statline-val {
   font-size: var(--font-sm);
-  font-weight: 800;
+  font-weight: 700;
   color: var(--color-text);
 }
 
@@ -211,7 +211,7 @@
   align-items: center;
   gap: 5px;
   font-size: var(--font-sm);
-  font-weight: 750;
+  font-weight: 700;
   flex: none;
 }
 
@@ -230,7 +230,7 @@
 
 .plan-impact strong {
   color: var(--color-text);
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .plan-impact strong.is-good {
@@ -315,7 +315,7 @@
 .pane-head h3 {
   margin: 0;
   font-size: var(--font-sm);
-  font-weight: 750;
+  font-weight: 700;
   color: var(--color-text);
   white-space: nowrap;
 }
@@ -555,7 +555,7 @@
 
 .chance-val {
   font-size: var(--font-sm);
-  font-weight: 750;
+  font-weight: 700;
   color: var(--color-text);
 }
 
@@ -689,7 +689,7 @@
   padding: 0 6px;
   border-radius: var(--radius-xs);
   font-size: var(--font-xs);
-  font-weight: 750;
+  font-weight: 700;
   line-height: 18px;
 }
 
@@ -771,7 +771,7 @@
 }
 
 .ace-apt-item strong {
-  font-weight: 800;
+  font-weight: 700;
   color: var(--color-text);
 }
 
@@ -1005,7 +1005,7 @@
 }
 
 .quick-course-btn strong {
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .quick-course-btn span {

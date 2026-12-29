@@ -1,37 +1,39 @@
 <script lang="ts">
   import { onDestroy, tick, type Snippet } from 'svelte';
-  import Icon from '@/components/Icon.svelte';
-  import Button from '@/components/controls/Button.svelte';
-  import type { CareerStatKey } from '@/components/game/career-types';
+  import IconButton from '@/components/controls/IconButton.svelte';
   import Menu from '@/components/navigation/Menu.svelte';
   import type { CompanionStageLayout } from '../../companion-scale';
-  import { getWidgetDrop } from '../widgets/widget-drop';
-  import { isWidgetId, type HudWidget, type WidgetId } from '../widgets/widget';
+  import { isWidgetId, type HudWidget } from '../widgets/widget';
+  import { blockStyle } from './block-style';
+  import { getHudCanvas, type CanvasSurface, type Point } from './hud-canvas.svelte';
+  import { isHudPart, partDefinition, type HudPart } from './hud-parts';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
   import TrainingPlacement from './TrainingPlacement.svelte';
   import type { TrainingCards } from './training-display';
   import {
     GRID_COLUMN_STEPS,
-    GRID_ROW_STEPS,
     GRID_ROW_HEIGHT,
+    GRID_ROW_STEPS,
     MAX_GRID_ROWS,
-    clampGridRect,
+    addGridBlock,
     bringPanelToFront,
+    clampGridRect,
+    dockPart,
     gridColumns,
-    groupStats,
-    hasSplitStats,
+    initialBlockSize,
     overlappingBlocks,
+    overlaps as rectsOverlap,
     placeGridBlock,
     populateTrainingGrid,
     retainHiddenBlocks,
-    splitStats,
+    sendPanelToBack,
     type GridRect,
     type TrainingGrid
   } from './training-grid';
   import { adjustPanel, RESIZE_HANDLES, type GridHandle } from './training-grid-handles';
   import {
-    TRAINING_BLOCK_LABELS,
     TRAINING_BLOCKS,
+    blockLabel,
     isStatBlock,
     type BuiltInBlock,
     type TrainingBlock,
@@ -41,21 +43,25 @@
   interface Props {
     layout: CompanionStageLayout;
     cards: TrainingCards;
-    selectedPanel?: BuiltInBlock | 'panels';
-    oncard: (block: TrainingBlock) => void;
-    actions: Snippet;
+    selected?: TrainingBlock;
+    names: Partial<Record<TrainingBlock, string>>;
     rows: TrainingSection[][];
     blocks: Record<TrainingSection, Snippet | undefined>;
-    stats: CareerStatKey[];
-    statCell: Snippet<[CareerStatKey]>;
+    /** Parts that stand alone in this window shape. */
+    parts: HudPart[];
+    partCell: Snippet<[HudPart]>;
+    headerWithoutStats: boolean;
     widgets: HudWidget[];
     widgetCell: Snippet<[HudWidget]>;
+    draw: Snippet<[BuiltInBlock]>;
     summaries: Partial<Record<TrainingBlock, string | undefined>>;
-    onedit: () => void;
     editing: boolean;
     grid: TrainingGrid | undefined;
-    ongridchange: (grid: TrainingGrid) => void;
-    onreset?: () => void;
+    /** Where the automatic layout had the panels when editing started. */
+    measured: TrainingGrid | undefined;
+    onselect: (block: TrainingBlock | undefined) => void;
+    onedit: () => void;
+    ongridchange: (grid: TrainingGrid | undefined, placed?: TrainingBlock) => void;
     onhide: (block: TrainingBlock) => void;
     oncancel: () => void;
   }
@@ -74,124 +80,237 @@
     cellHeight: number;
     height: number;
     viewport: HTMLElement | null;
+    /** A part under the pointer that comes out of the selected panel instead of moving it. */
+    part?: HudPart;
   }
 
   let {
     layout,
     cards,
-    selectedPanel,
-    oncard,
-    actions,
+    selected,
+    names,
     rows,
     blocks,
-    stats,
-    statCell,
+    parts,
+    partCell,
+    headerWithoutStats,
     widgets,
     widgetCell,
+    draw,
     summaries,
-    onedit,
     editing,
     grid,
+    measured,
+    onselect,
+    onedit,
     ongridchange,
-    onreset,
     onhide,
     oncancel
   }: Props = $props();
 
   const patternId = $props.id();
+  const canvas = getHudCanvas();
   let root: HTMLDivElement;
   let gridWidth = $state(0);
   let drag = $state.raw<Drag | null>(null);
   let target = $state.raw<GridRect | null>(null);
   let keyboard = $state.raw<{ block: TrainingBlock; handle: GridHandle } | null>(null);
+  let hovered = $state<TrainingBlock>();
+  let partOutline = $state.raw<{ part: HudPart; x: number; y: number; w: number; h: number }>();
   let revealed = $state<TrainingBlock | null>(null);
   let translation = $state({ x: 0, y: 0 });
   let readout = $state({ x: 0, y: 0, above: true });
   let announcement = $state('');
+  let ghost = $state.raw<{ block: TrainingBlock; rect: GridRect }>();
   let scrollFrame = 0;
-  let movedTitle = false;
+  let moved = $state(false);
+  let pickedPart = false;
   let pointerX = 0;
   let pointerY = 0;
-  const widgetDrop = getWidgetDrop();
-  let ghost = $state<GridRect>();
-  let previousWidgets: WidgetId[] | undefined;
 
   const columns = $derived(gridColumns(layout));
   const rowHeight = GRID_ROW_HEIGHT;
-  const split = $derived(hasSplitStats(grid));
-  const detached = $derived(split ? stats : []);
   const widgetById = $derived(new Map(widgets.map((widget) => [widget.id, widget])));
   const widgetIds = $derived([...widgetById.keys()]);
-  const visible = $derived([
-    ...rows
-      .flat()
-      .flatMap<TrainingBlock>((block) => (block === 'header' ? [block, ...detached] : [block])),
-    ...widgetIds
-  ]);
+  const visible = $derived<TrainingBlock[]>([...rows.flat(), ...parts, ...widgetIds]);
+  const source = $derived(grid ?? (editing ? measured : undefined));
   const base = $derived(
-    populateTrainingGrid({ rows, layout, grid, gridWidth, stats: detached, widgets: widgetIds })
+    populateTrainingGrid({ rows, layout, grid: source, gridWidth, parts, widgets: widgetIds })
   );
   const overlaps = $derived(overlappingBlocks(base));
+  const headerCovered = $derived.by(() => {
+    const header = base.header;
+    if (!header) return false;
+
+    return overlaps.some((id) => {
+      const rect = base[id];
+      if (!rect || id === 'header') return false;
+
+      return (rect.layer ?? 0) > (header.layer ?? 0) && rectsOverlap(rect, header);
+    });
+  });
+  // A part that is still inside its panel keeps the panel active.
+  const active = $derived(
+    selected && isHudPart(selected) && !visible.includes(selected)
+      ? partDefinition(selected).panel
+      : selected
+  );
   const layerItems = $derived(overlaps.map((id) => ({ id, label: panelName(id) })));
-  const lifting = $derived(drag?.handle === 'move');
+  const lifting = $derived(drag?.handle === 'move' && !drag.part);
   const guideHeight = rowHeight * GRID_ROW_STEPS;
+  const rowCount = $derived(Math.max(0, ...Object.values(base).map((rect) => rect.y + rect.h)));
 
   function panelName(block: TrainingBlock) {
-    if (isWidgetId(block)) return widgetById.get(block)?.name ?? 'Widget';
+    if (isWidgetId(block)) return widgetById.get(block)?.name ?? names[block] ?? 'Widget';
 
-    return TRAINING_BLOCK_LABELS[block];
+    return names[block] ?? blockLabel(block);
   }
 
-  function previewWidget(id: WidgetId, point: { x: number; y: number }) {
-    ghost = undefined;
+  function current() {
+    return retainHiddenBlocks(base, grid);
+  }
+
+  function landing(block: TrainingBlock, point: Point): GridRect | undefined {
     const underPointer = document.elementFromPoint(point.x, point.y);
-    if (!underPointer || !root.contains(underPointer)) return;
+    const viewport = root.closest('.companion-viewport');
+    if (!underPointer || !viewport?.contains(underPointer)) return;
 
     const area = root.getBoundingClientRect();
+    if (point.x < area.left || point.x > area.right) return;
+
     const scale = area.width / root.offsetWidth;
-    const { w, h } = grid?.[id] ?? { w: 6 * GRID_COLUMN_STEPS, h: 6 * GRID_ROW_STEPS };
+    const { w, h } = grid?.[block] ?? initialBlockSize(block, layout, gridWidth);
     const x = ((point.x - area.x) * columns) / area.width - w / 2;
     const y = (point.y - area.y) / scale / rowHeight - h / 2;
-    ghost = clampGridRect(id, { x, y, w, h }, layout);
-    return placeGridBlock({ grid: retainHiddenBlocks(base, grid), block: id, rect: ghost, layout });
+    return clampGridRect(block, { x, y, w, h }, layout);
   }
 
-  function toggleStats() {
-    const current = retainHiddenBlocks(base, grid);
-    announcement = split
-      ? 'Stats moved back into the turn header.'
-      : 'Stats can now be moved individually.';
-    ongridchange(split ? groupStats(current) : splitStats(current, layout));
+  function scrollNearEdge(point: Point) {
+    const viewport = root.closest<HTMLElement>('.companion-viewport');
+    if (!viewport) return;
+
+    const { top, bottom } = viewport.getBoundingClientRect();
+    if (point.y > bottom - 40) viewport.scrollTop += 12;
+    else if (point.y < top + 40) viewport.scrollTop -= 12;
+  }
+
+  function preview(block: TrainingBlock, point: Point) {
+    scrollNearEdge(point);
+    const rect = landing(block, point);
+    ghost = rect && { block, rect };
+    return rect !== undefined;
+  }
+
+  function place(block: TrainingBlock, rect: GridRect) {
+    const isNew = !grid?.[block];
+    ongridchange(placeGridBlock({ grid: current(), block, rect, layout }), block);
+    onselect(block);
+    if (isNew && isHudPart(block)) void growToContent(block);
+    announcement = `${panelName(block)} placed at column ${rect.x + 1}, row ${rect.y + 1}.`;
+  }
+
+  async function focusBlock(block: TrainingBlock) {
+    await tick();
+    const panel = root.querySelector<HTMLElement>(`[data-training-block="${block}"]`);
+    panel?.querySelector<HTMLButtonElement>('.panel-handle')?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: 'nearest' });
+  }
+
+  const surface: CanvasSurface = {
+    get placed() {
+      return visible;
+    },
+    get columns() {
+      return columns;
+    },
+    get draw() {
+      return draw;
+    },
+    rect: (block) => base[block],
+    preview,
+    drop(block, point) {
+      ghost = undefined;
+      const rect = landing(block, point);
+      if (!rect) return false;
+
+      place(block, rect);
+      return true;
+    },
+    clearPreview: () => (ghost = undefined),
+    add(block) {
+      const rect = grid?.[block];
+      const next = rect
+        ? bringPanelToFront({ ...current(), [block]: rect }, block)
+        : addGridBlock(current(), block, layout, initialBlockSize(block, layout, gridWidth));
+      ongridchange(next, block);
+      onselect(block);
+      if (!rect && isHudPart(block)) void growToContent(block, true);
+      void focusBlock(block);
+    },
+    move: (block, rect) => commit(block, clampGridRect(block, rect, layout)),
+    toFront: (block) => ongridchange(bringPanelToFront(current(), block)),
+    toBack: (block) => ongridchange(sendPanelToBack(current(), block)),
+    fitHeight
+  };
+
+  /** Rows the content of a block needs at its current width. */
+  function contentRows(block: TrainingBlock) {
+    const panel = root.querySelector<HTMLElement>(`[data-training-block="${block}"]`);
+    const content = panel?.querySelector<HTMLElement>('.panel-content');
+    const frame = panel?.querySelector<HTMLElement>('.panel-viewport');
+    if (!panel || !content || !frame) return;
+
+    // Lists stretch into the free height, so measure them without it.
+    content.style.flex = '0 0 auto';
+    const scale = panel.getBoundingClientRect().height / panel.offsetHeight;
+    const needed = content.getBoundingClientRect().height / scale;
+    content.style.flex = '';
+    const edges = panel.offsetHeight - frame.offsetHeight;
+    return Math.ceil((needed + edges) / rowHeight);
+  }
+
+  function fitHeight(block: TrainingBlock) {
+    const rect = base[block];
+    const h = contentRows(block);
+    if (rect && h) commit(block, { ...rect, h });
+  }
+
+  /** How much a reading shows depends on the turn, so a new block starts tall enough for it. */
+  async function growToContent(block: TrainingBlock, findSlot = false) {
+    await tick();
+    const rect = base[block];
+    const h = contentRows(block);
+    if (!rect || !h || h <= rect.h) return;
+
+    if (findSlot) ongridchange(addGridBlock(current(), block, layout, { w: rect.w, h }));
+    else commit(block, { ...rect, h });
   }
 
   async function hide(block: TrainingBlock) {
     const index = visible.indexOf(block);
     const name = panelName(block);
     onhide(block);
-    await tick();
+    onselect(undefined);
+    announcement = `${name} moved to the sidebar.`;
+    await focusBlock(visible[index] ?? 'header');
+  }
 
-    announcement = isWidgetId(block)
-      ? `${name} returned to the widget library.`
-      : `${name} hidden. Use Visibility to restore it.`;
-    const next = visible[index] ?? 'header';
-    root.querySelector<HTMLButtonElement>(`[data-training-block="${next}"] .panel-handle`)?.focus();
+  function dock(part: HudPart) {
+    const { panel } = partDefinition(part);
+    ongridchange(dockPart(current(), part));
+    onselect(panel);
+    announcement = `${panelName(part)} is back in ${blockLabel(panel)}.`;
   }
 
   async function revealPanel(id: string) {
     const block = overlaps.find((item) => item === id);
     if (!block) return;
 
-    if (editing) {
-      ongridchange(bringPanelToFront(retainHiddenBlocks(base, grid), block));
-    } else {
-      revealed = block;
-    }
-
+    revealed = block;
     await tick();
     const panel = root.querySelector<HTMLElement>(`[data-training-block="${block}"]`);
-    const control = editing ? panel?.querySelector<HTMLButtonElement>('.panel-handle') : panel;
-    control?.focus({ preventScroll: true });
-    control?.scrollIntoView({ block: 'nearest' });
+    panel?.focus({ preventScroll: true });
+    panel?.scrollIntoView({ block: 'nearest' });
     announcement = `${panelName(block)} brought to front.`;
   }
 
@@ -201,14 +320,19 @@
     if (rect.x === start.x && rect.y === start.y && rect.w === start.w && rect.h === start.h)
       return;
 
-    const current = retainHiddenBlocks(base, grid);
-    ongridchange(placeGridBlock({ grid: current, block, rect, layout }));
+    ongridchange(placeGridBlock({ grid: current(), block, rect, layout }));
     announcement = `${panelName(block)}, column ${rect.x + 1}, row ${rect.y + 1}, ${rect.w} columns by ${rect.h} rows.`;
   }
 
   function adjustWithKey(event: KeyboardEvent, block: TrainingBlock, handle: GridHandle) {
     const start = base[block];
     if (drag || !start) return;
+
+    if (handle === 'move' && (event.key === 'Delete' || event.key === 'Backspace')) {
+      event.preventDefault();
+      if (block !== 'header') void hide(block);
+      return;
+    }
 
     const dx = Number(event.key === 'ArrowRight') - Number(event.key === 'ArrowLeft');
     const dy = Number(event.key === 'ArrowDown') - Number(event.key === 'ArrowUp');
@@ -227,6 +351,50 @@
     commit(block, rect);
   }
 
+  /** The smallest part of `block` under the pointer. */
+  function partAt(block: TrainingBlock, point: Point) {
+    const panel = root.querySelector<HTMLElement>(`[data-training-block="${block}"]`);
+    if (!panel) return;
+
+    let best: { part: HudPart; rect: DOMRect } | undefined;
+    for (const element of panel.querySelectorAll<HTMLElement>('[data-part]')) {
+      const part = element.dataset.part;
+      const rect = element.getBoundingClientRect();
+      const inside =
+        point.x >= rect.left &&
+        point.x <= rect.right &&
+        point.y >= rect.top &&
+        point.y <= rect.bottom;
+      if (!inside || !isHudPart(part)) continue;
+      if (!best || rect.width * rect.height < best.rect.width * best.rect.height)
+        best = { part, rect };
+    }
+
+    return best;
+  }
+
+  function outlinePart(event: PointerEvent, block: TrainingBlock) {
+    if (drag) return;
+
+    hovered = block;
+    const found =
+      active === block ? partAt(block, { x: event.clientX, y: event.clientY }) : undefined;
+    if (!found) {
+      partOutline = undefined;
+      return;
+    }
+
+    const area = root.getBoundingClientRect();
+    const zoom = area.width / root.offsetWidth;
+    partOutline = {
+      part: found.part,
+      x: (found.rect.left - area.left) / zoom,
+      y: (found.rect.top - area.top) / zoom,
+      w: found.rect.width / zoom,
+      h: found.rect.height / zoom
+    };
+  }
+
   function startDrag(
     event: PointerEvent & { currentTarget: HTMLButtonElement },
     block: TrainingBlock,
@@ -237,14 +405,17 @@
 
     const bounds = root.getBoundingClientRect();
     const zoom = bounds.width / root.offsetWidth;
+    const point = { x: event.clientX, y: event.clientY };
+    const part = handle === 'move' && active === block ? partAt(block, point)?.part : undefined;
     keyboard = null;
-    const rowCount = Math.max(...Object.values(base).map((rect) => rect.y + rect.h));
-    movedTitle = false;
+    moved = false;
+    pickedPart = false;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag = {
       block,
       handle,
       start,
+      part,
       pointer: event.pointerId,
       button: event.currentTarget,
       layout,
@@ -266,9 +437,16 @@
       pointerX - bounds.left - drag.originX,
       pointerY - bounds.top - drag.originY
     );
-    if (drag.handle === 'move' && !movedTitle) {
+    if (drag.handle === 'move' && !moved) {
       if (distance < 4) return;
-      movedTitle = true;
+      moved = true;
+      partOutline = undefined;
+    }
+
+    if (drag.part) {
+      const rect = landing(drag.part, { x: pointerX, y: pointerY });
+      ghost = rect && { block: drag.part, rect };
+      return;
     }
 
     const dx = (pointerX - bounds.left - drag.originX) / drag.cellWidth;
@@ -322,6 +500,7 @@
     const { button, pointer } = drag;
     drag = null;
     target = null;
+    ghost = undefined;
     translation.x = 0;
     translation.y = 0;
     cancelAnimationFrame(scrollFrame);
@@ -333,9 +512,21 @@
     if (drag?.pointer !== event.pointerId) return;
 
     trackDrag(event);
-    const { block } = drag;
+    const { block, part } = drag;
+    const landed = ghost;
     const next = target;
     cancelDrag();
+    if (part) {
+      if (landed) place(part, landed.rect);
+      else if (!moved) {
+        pickedPart = true;
+        onselect(part);
+      }
+
+      return;
+    }
+
+    if (next && moved) onselect(block);
     if (next) commit(block, next);
   }
 
@@ -363,28 +554,14 @@
   });
 
   $effect(() => {
-    const previous = previousWidgets;
-    previousWidgets = widgetIds;
-    if (!editing || !previous) return;
-
-    const added = widgetIds.find((id) => !previous.includes(id));
-    if (!added) return;
-
-    const panel = root.querySelector<HTMLElement>(`[data-training-block="${added}"]`);
-    panel?.querySelector<HTMLButtonElement>('.panel-handle')?.focus({ preventScroll: true });
-    panel?.scrollIntoView({ block: 'nearest' });
-    announcement = `${panelName(added)} visible. Drag its title or use the arrow keys to move it.`;
-  });
-
-  $effect(() => {
     if (!editing) return;
 
-    widgetDrop.preview = previewWidget;
-    widgetDrop.clear = () => (ghost = undefined);
+    canvas.surface = surface;
     return () => {
-      widgetDrop.preview = undefined;
-      widgetDrop.clear = undefined;
+      canvas.surface = undefined;
       ghost = undefined;
+      partOutline = undefined;
+      hovered = undefined;
     };
   });
 
@@ -396,53 +573,18 @@
   onkeydown={handleEscape}
 />
 
-{#if editing || overlaps.length > 0}
-  <div
-    class="layout-toolbar"
-    class:arranging={editing}
-  >
-    {#if overlaps.length > 0}
-      <Menu
-        label={`Overlaps (${overlaps.length})`}
-        ariaLabel="Overlapping panels"
-        menuLabel="Bring to front"
-        icon="copy"
-        items={layerItems}
-        onselect={revealPanel}
-      >
-        {#snippet header()}Bring to front{/snippet}
-      </Menu>
-      <span>Select a panel to bring it to the front.</span>
-    {:else}
-      <span>Select a title to edit. Drag it to move or drag an edge to resize.</span>
-    {/if}
-    {#if editing}
-      <Button
-        variant="secondary"
-        size="sm"
-        ariaLabel={split ? 'Group stats' : 'Split stats'}
-        disabled={!split && !stats.length}
-        title={split
-          ? 'Return the five stats to the turn header'
-          : 'Move and resize each stat independently'}
-        onclick={toggleStats}
-      >
-        {split ? 'Group' : 'Split'}
-        <span class="action-detail">{' stats'}</span>
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        ariaLabel="Reset layout"
-        title={`Restore automatic layout for ${layout} windows`}
-        disabled={!onreset}
-        onclick={onreset}
-      >
-        Reset
-        <span class="action-detail">{' layout'}</span>
-      </Button>
-      {@render actions()}
-    {/if}
+{#if !editing && headerCovered}
+  <div class="layout-toolbar">
+    <Menu
+      label={`Overlaps (${overlaps.length})`}
+      ariaLabel="Overlapping panels"
+      menuLabel="Bring to front"
+      icon="copy"
+      items={layerItems}
+      onselect={revealPanel}
+    >
+      {#snippet header()}Bring to front{/snippet}
+    </Menu>
   </div>
 {/if}
 
@@ -453,24 +595,22 @@
   role="group"
   aria-label="Career panels"
   class:editing
-  class:dragging={drag !== null}
+  class:dragging={drag !== null && moved}
   style:--panel-count={TRAINING_BLOCKS.length}
   style:grid-template-columns={`repeat(${columns}, minmax(0, 1fr))`}
   style:grid-auto-rows={`${rowHeight}px`}
   style:height={drag ? `${drag.height}px` : undefined}
+  style:min-height={editing ? `${(rowCount + 24) * rowHeight}px` : undefined}
   onpointermove={trackDrag}
   onpointerup={drop}
   onpointercancel={cancelDrag}
   onlostpointercapture={cancelDrag}
+  onpointerleave={() => {
+    hovered = undefined;
+    partOutline = undefined;
+  }}
 >
   {#if editing}
-    {#if ghost}
-      <div
-        class="drop-preview"
-        style:grid-column={`${ghost.x + 1} / span ${ghost.w}`}
-        style:grid-row={`${ghost.y + 1} / span ${ghost.h}`}
-      ></div>
-    {/if}
     <svg
       class="guides"
       aria-hidden="true"
@@ -481,11 +621,11 @@
         width={`${(100 * GRID_COLUMN_STEPS) / columns}%`}
         height={guideHeight}
       >
-        <rect
-          width="100%"
-          height={guideHeight}
-          fill="none"
-          stroke="currentColor"
+        <circle
+          cx="1"
+          cy="1"
+          r="1"
+          fill="currentColor"
         />
       </pattern>
       <rect
@@ -493,151 +633,78 @@
         height="100%"
         fill={`url(#${patternId})`}
       />
-      <pattern
-        id={`${patternId}-steps`}
-        patternUnits="userSpaceOnUse"
-        width={`${100 / columns}%`}
-        height={rowHeight}
-      >
-        <circle
-          cx="1"
-          cy="1"
-          r="0.85"
-          fill="currentColor"
-        />
-      </pattern>
-      <rect
-        width="100%"
-        height="100%"
-        fill={`url(#${patternId}-steps)`}
-      />
     </svg>
-  {/if}
-  {#if drag && target}
-    <TrainingPlacement
-      grid={base}
-      block={drag.block}
-      {panelName}
-      start={drag.start}
-      {lifting}
-      {target}
-      {readout}
-      zoom={drag.zoom}
-      {columns}
-      {rowHeight}
-    />
-  {:else if keyboard}
-    {@const rect = base[keyboard.block]}
-    {#if rect}
+    <button
+      type="button"
+      class="deselect"
+      tabindex="-1"
+      aria-label="Deselect"
+      onclick={() => onselect(undefined)}
+    ></button>
+    {#if ghost}
       <TrainingPlacement
-        grid={base}
-        block={keyboard.block}
+        block={ghost.block}
         {panelName}
-        lifting={keyboard.handle === 'move'}
-        target={rect}
+        target={ghost.rect}
+        grid={base}
+        lifting
         {columns}
         {rowHeight}
       />
+    {:else if target && drag && !drag.part}
+      <TrainingPlacement
+        block={drag.block}
+        {panelName}
+        start={drag.start}
+        {target}
+        grid={base}
+        {lifting}
+        {readout}
+        zoom={drag.zoom}
+        {columns}
+        {rowHeight}
+      />
+    {:else if keyboard}
+      {@const rect = base[keyboard.block]}
+      {#if rect}
+        <TrainingPlacement
+          block={keyboard.block}
+          {panelName}
+          target={rect}
+          grid={base}
+          lifting={keyboard.handle === 'move'}
+          {columns}
+          {rowHeight}
+        />
+      {/if}
     {/if}
   {/if}
   {#each visible as block (block)}
-    {@const moving = drag?.block === block}
+    {@const moving = drag?.block === block && !drag.part}
     {@const rect = moving && !lifting && target ? target : base[block]}
     {@const name = panelName(block)}
+    {@const card = cards[block]}
     {#if rect}
       <div
         data-training-block={block}
-        class:customizing={selectedPanel === block}
+        data-heading={card?.heading}
+        class:selected={editing && active === block}
         data-grid-x={rect.x}
         data-grid-y={rect.y}
         data-grid-w={rect.w}
         data-grid-h={rect.h}
         tabindex="-1"
+        style={blockStyle(card)}
         style:grid-column={`${rect.x + 1} / span ${rect.w}`}
         style:grid-row={`${rect.y + 1} / span ${rect.h}`}
         style:--panel-layer={base[block]?.layer ?? 0}
-        class:overlapping={overlaps.includes(block)}
-        class:stat-panel={isStatBlock(block)}
+        class:stat-panel={!isWidgetId(block) && isStatBlock(block)}
         class:revealed={revealed === block}
         class:moving
-        class:lifted={moving && lifting}
+        class:lifted={moving && lifting && moved}
         style:--move-x={moving ? `${translation.x}px` : undefined}
         style:--move-y={moving ? `${translation.y}px` : undefined}
       >
-        {#if editing}
-          <div class="panel-tools">
-            <button
-              type="button"
-              class="panel-handle"
-              aria-label={`Move ${name}`}
-              aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
-              title={`Select to edit. Drag to move ${name} or use the arrow keys. Hold Shift for larger steps.`}
-              onclick={(event) => {
-                if (!movedTitle || event.detail === 0) oncard(block);
-              }}
-              onpointerdown={(event) => startDrag(event, block, 'move')}
-              onkeydown={(event) => adjustWithKey(event, block, 'move')}
-              onblur={() => (keyboard = null)}
-            >
-              <Icon
-                name="menu"
-                size={16}
-              />
-              <span>{name}</span>
-            </button>
-            <span class="size">{rect.w} × {rect.h}</span>
-            <Button
-              icon="tune"
-              variant="ghost"
-              size="sm"
-              ariaLabel={`Customize ${name}`}
-              ariaPressed={selectedPanel === block}
-              title={`Customize ${name}`}
-              onclick={() => oncard(block)}
-            />
-            {#if block !== 'header'}
-              <Button
-                icon="eye-off"
-                variant="ghost"
-                size="sm"
-                ariaLabel={`Hide ${name}`}
-                title={`Hide ${name}`}
-                onclick={() => hide(block)}
-              />
-            {/if}
-          </div>
-          {#each RESIZE_HANDLES as side (side)}
-            <button
-              class="resize"
-              type="button"
-              data-resize={side}
-              aria-keyshortcuts={side === 'se'
-                ? 'ArrowLeft ArrowRight ArrowUp ArrowDown'
-                : undefined}
-              aria-label={side === 'se' ? `Resize ${name}` : `Resize ${name} (${side})`}
-              title={`Drag to resize ${name} or use the arrow keys. Hold Shift for larger steps.`}
-              tabindex={side === 'se' ? 0 : -1}
-              onpointerdown={(event) => startDrag(event, block, side)}
-              onkeydown={(event) => adjustWithKey(event, block, side)}
-              onblur={() => (keyboard = null)}
-            >
-              {#if side === 'se'}
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 18 18"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M3 15 15 3M9 15 15 9"
-                    stroke="currentColor"
-                    stroke-width="2"
-                  />
-                </svg>
-              {/if}
-            </button>
-          {/each}
-        {/if}
         {#if isWidgetId(block)}
           {@const widget = widgetById.get(block)}
           {#if widget}
@@ -651,22 +718,93 @@
         {:else}
           <TrainingPanelContent
             {block}
-            card={cards[block]}
-            headerWithoutStats={block === 'header' && (split || !stats.length)}
+            {card}
+            headerWithoutStats={block === 'header' && headerWithoutStats}
             {editing}
             {onedit}
             summary={summaries[block]}
           >
-            {#if isStatBlock(block)}
-              {@render statCell(block)}
+            {#if isHudPart(block)}
+              {@render partCell(block)}
             {:else}
               {@render blocks[block]?.()}
             {/if}
           </TrainingPanelContent>
         {/if}
+        {#if editing}
+          <button
+            type="button"
+            class="panel-handle"
+            aria-label={`Move ${name}`}
+            aria-pressed={active === block}
+            aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Delete"
+            title={`${name}. Click for settings, drag to move.`}
+            onclick={(event) => {
+              if (event.detail === 0 || (!moved && !pickedPart)) onselect(block);
+            }}
+            onpointerdown={(event) => startDrag(event, block, 'move')}
+            onpointermove={(event) => outlinePart(event, block)}
+            onkeydown={(event) => adjustWithKey(event, block, 'move')}
+            onblur={() => (keyboard = null)}
+          ></button>
+          {#if !drag && (active === block || hovered === block)}
+            <div
+              class="block-tag"
+              class:inside={rect.y * rowHeight < 26}
+            >
+              <span>{name}</span>
+              {#if active === block}
+                {#if isHudPart(block)}
+                  <IconButton
+                    icon="back"
+                    size="sm"
+                    label={`Return ${name} to ${blockLabel(partDefinition(block).panel)}`}
+                    onclick={() => isHudPart(block) && dock(block)}
+                  />
+                {/if}
+                {#if block !== 'header'}
+                  <IconButton
+                    icon="eye-off"
+                    size="sm"
+                    label={`Hide ${name}`}
+                    onclick={() => hide(block)}
+                  />
+                {/if}
+              {/if}
+            </div>
+          {/if}
+          {#each RESIZE_HANDLES as side (side)}
+            <button
+              class="resize"
+              type="button"
+              data-resize={side}
+              aria-keyshortcuts={side === 'se'
+                ? 'ArrowLeft ArrowRight ArrowUp ArrowDown'
+                : undefined}
+              aria-label={side === 'se' ? `Resize ${name}` : `Resize ${name} (${side})`}
+              title={`Drag to resize ${name}`}
+              tabindex={side === 'se' ? 0 : -1}
+              onpointerdown={(event) => startDrag(event, block, side)}
+              onkeydown={(event) => adjustWithKey(event, block, side)}
+              onblur={() => (keyboard = null)}
+            ></button>
+          {/each}
+        {/if}
       </div>
     {/if}
   {/each}
+  {#if partOutline && !drag}
+    <div
+      class="part-outline"
+      aria-hidden="true"
+      style:left={`${partOutline.x}px`}
+      style:top={`${partOutline.y}px`}
+      style:width={`${partOutline.w}px`}
+      style:height={`${partOutline.h}px`}
+    >
+      <span>Drag out {panelName(partOutline.part)}</span>
+    </div>
+  {/if}
   <span
     class="sr-only"
     role="status"
@@ -678,4 +816,5 @@
 <style>
   @import './layout-toolbar.css';
   @import './training-panel-grid.css';
+  @import './panel-appearance.css';
 </style>

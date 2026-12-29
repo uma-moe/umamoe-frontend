@@ -4,14 +4,13 @@
 >
   import { onDestroy, tick, type Snippet } from 'svelte';
   import Icon from '@/components/Icon.svelte';
-  import IconButton from '@/components/controls/IconButton.svelte';
   import { moveTrainingBlock } from './training-layout';
 
   interface Props {
+    name: string;
     order: Key[];
     labels: Record<Key, string>;
     reading?: Snippet<[Key]>;
-    options?: Snippet<[Key]>;
     onchange: (next: Key[]) => void;
   }
 
@@ -24,7 +23,7 @@
   }
 
   const instructionsId = $props.id();
-  let { order, labels, reading, options, onchange }: Props = $props();
+  let { name, order, labels, reading, onchange }: Props = $props();
 
   let list: HTMLOListElement;
   let drag = $state.raw<Drag | null>(null);
@@ -72,7 +71,7 @@
       rowEnds,
       pointerId: event.pointerId,
       startY: event.clientY,
-      viewport: list.closest<HTMLElement>('.panel-settings-scroll, .dialog-panel .content')
+      viewport: list.closest<HTMLElement>('.content')
     };
   }
 
@@ -146,19 +145,9 @@
 >
   Drag or press the up and down arrow keys to reorder.
 </span>
-{#if reading}
-  <div
-    class="row-columns"
-    aria-hidden="true"
-  >
-    <span>Show</span>
-    <span>Number size</span>
-    <span>Order</span>
-  </div>
-{/if}
 <ol
   bind:this={list}
-  aria-label={reading ? 'Matrix row order' : 'Training panel order'}
+  aria-label={name}
   class:dragging={drag !== null}
   onpointermove={dragOver}
   onpointerup={drop}
@@ -168,7 +157,7 @@
   {#each preview as block, index (block)}
     {@const label = labels[block]}
     <li
-      class:with-options={reading !== undefined}
+      class:with-reading={reading !== undefined}
       class:moving={drag?.source === block}
     >
       <button
@@ -191,32 +180,7 @@
           {@render reading(block)}
         </div>
       {:else}
-        <span
-          class="position"
-          aria-hidden="true"
-        >
-          {index + 1}
-        </span>
         <span class="panel-name">{label}</span>
-      {/if}
-      <div class="moves">
-        <IconButton
-          size="sm"
-          icon="chevron"
-          label={`Move ${label} up`}
-          disabled={index === 0 || drag !== null}
-          onclick={() => move(block, order[index - 1])}
-        />
-        <IconButton
-          size="sm"
-          icon="chevron"
-          label={`Move ${label} down`}
-          disabled={index === order.length - 1 || drag !== null}
-          onclick={() => move(block, order[index + 1])}
-        />
-      </div>
-      {#if options}
-        <div class="row-options">{@render options(block)}</div>
       {/if}
     </li>
   {/each}

@@ -14,6 +14,7 @@
     type HudDisplay,
     type FacilityTableRowPrefs
   } from '@/pages/companion/career/display/training-display';
+  import { offerPart } from '@/pages/companion/career/display/hud-parts';
   import {
     describeTurnAction,
     type TurnAction
@@ -21,6 +22,7 @@
   import ScenarioAtlasIcon from './ScenarioAtlasIcon.svelte';
   import SkillPoints from './SkillPoints.svelte';
   import TrainingPartnerRow from './TrainingPartnerRow.svelte';
+  import { DEFAULT_LOOK, failTone, type HudLook } from '@/pages/companion/career/display/hud-look';
   import { MATRIX_LABELS, type HudNumbers } from '@/pages/companion/career/display/hud-numbers';
   import {
     CAREER_STAT_KEYS,
@@ -37,6 +39,7 @@
     columns: CareerFacilityColumn[];
     rows?: FacilityTableRowPrefs;
     hud: HudDisplay;
+    look?: HudLook;
     matrix: HudNumbers['matrix'];
     selectedFacility?: number | null;
     liveSelectedFacility?: number | null;
@@ -64,12 +67,17 @@
     ongainmodechange: (mode: HudDisplay['gains']) => void;
     onviewchange: (mode: HudDisplay['training']) => void;
     onopenraces?: () => void;
+    /** Draws one piece without the rest of the panel. Offers are always drawn as a card. */
+    only?: 'actions' | 'raceCallout' | { offer: CareerFacilityColumn };
+    /** Offers that stand alone elsewhere on the HUD. They still count for the comparison. */
+    withoutOffers?: ReadonlySet<string>;
   }
 
   let {
     columns,
     rows = DEFAULT_FACILITY_ROW_PREFS,
     hud,
+    look = DEFAULT_LOOK,
     matrix,
     selectedFacility = null,
     liveSelectedFacility = null,
@@ -89,11 +97,16 @@
     onhoverfacility,
     ongainmodechange,
     onviewchange,
-    onopenraces
+    onopenraces,
+    only,
+    withoutOffers
   }: Props = $props();
 
   const gainMode = $derived(hud.gains);
-  const displayMode = $derived(hud.training);
+  const displayMode = $derived(typeof only === 'object' ? 'tiles' : hud.training);
+  const shownColumns = $derived(
+    withoutOffers ? columns.filter((column) => !withoutOffers.has(column.statKey)) : columns
+  );
   let explainedId = $state<string | null>(null);
   const explained = $derived(columns.find((column) => column.id === explainedId));
   let failedImages = $state.raw<Set<string>>(new Set());
@@ -349,9 +362,7 @@
   }
 
   function failClass(rate: number | null): string {
-    if (rate === null || rate <= 0) return 'is-safe';
-    if (rate >= 15) return 'is-danger';
-    return 'is-warn';
+    return `is-${failTone(rate, look)}`;
   }
 
   function goddessName(color: GrandMastersColor): string {
@@ -617,451 +628,505 @@
   </span>
 {/snippet}
 
-<section
-  class="training-band"
-  aria-label="Training offers"
->
-  <header class="training-head hud-panel-head">
-    <div class="training-head-left">
-      <h3>Training</h3>
-      {#if rows.raceCallout && goalRaceToday}
-        {@const image = goalRaceToday.badge.image}
-        <div class="training-callout-btn">
-          <Button
-            variant="secondary"
-            size="sm"
-            title={`Goal race today, ${goalRaceToday.badge.name}. Open Schedule.`}
-            onclick={() => onopenraces?.()}
-          >
-            <span class="callout-race-inner">
-              {#if image && !failedImages.has(image)}
-                <img
-                  class="callout-race-banner"
-                  src={image}
-                  alt=""
-                  width="24"
-                  height="12"
-                  decoding="async"
-                  onerror={() => markImageFailed(image)}
-                />
-              {/if}
-              <span>Goal {goalRaceToday.badge.shortName || goalRaceToday.badge.name}</span>
-            </span>
-          </Button>
-        </div>
-      {:else if rows.raceCallout && bestRaceToday}
-        {@const image = bestRaceToday.image}
-        {@const rw = bestRaceToday.reward}
-        {@const description = optionalRaceTitle(bestRaceToday)}
-        <div class="training-callout-btn">
-          <Button
-            variant="secondary"
-            size="sm"
-            title={description}
-            ariaLabel={description}
-            onclick={() => onopenraces?.()}
-          >
-            <span class="callout-race-inner">
-              {#if image && !failedImages.has(image)}
-                <img
-                  class="callout-race-banner"
-                  src={image}
-                  alt=""
-                  width="24"
-                  height="12"
-                  decoding="async"
-                  onerror={() => markImageFailed(image)}
-                />
-              {/if}
-              <span class="race-kind">Optional {bestRaceToday.grade}</span>
-              <span>{bestRaceToday.shortName || bestRaceToday.name}</span>
-              {#if rw.fanGain !== null}
-                <span class="race-fans">{formatCompactFans(rw.fanGain)} fans</span>
-              {/if}
-            </span>
-          </Button>
-        </div>
-      {/if}
-      {#if hasNegativeCondition}
-        <span
-          class="training-debuff-tag"
-          title="Active negative condition: Infirmary cures it and restores +20 energy"
-        >
-          <Icon
-            name="warning"
-            size={11}
-          />
-          <span>Infirmary</span>
+{#snippet raceShortcut()}
+  {#if goalRaceToday}
+    {@const image = goalRaceToday.badge.image}
+    <div
+      data-part="raceCallout"
+      class="training-callout-btn"
+    >
+      <Button
+        variant="secondary"
+        size="sm"
+        title={`Goal race today, ${goalRaceToday.badge.name}. Open Schedule.`}
+        onclick={() => onopenraces?.()}
+      >
+        <span class="callout-race-inner">
+          {#if image && !failedImages.has(image)}
+            <img
+              class="callout-race-banner"
+              src={image}
+              alt=""
+              width="24"
+              height="12"
+              decoding="async"
+              onerror={() => markImageFailed(image)}
+            />
+          {/if}
+          <span>Goal {goalRaceToday.badge.shortName || goalRaceToday.badge.name}</span>
         </span>
-      {/if}
+      </Button>
     </div>
-
-    <div class="training-controls">
-      {#if rows.totalGain || rows.statBreakdown}
-        <SegmentedControl
-          options={gainModes}
-          value={gainMode}
-          compact
-          label="Stat gain display mode"
-          onchange={changeGainMode}
-        />
-      {/if}
-      <SegmentedControl
-        options={trainingModes}
-        value={displayMode}
-        compact
-        label="Training view layout"
-        onchange={saveDisplayMode}
-      />
-    </div>
-  </header>
-
-  {#if displayMode === 'tiles'}
-    <div class="offer-strip-scroll">
-      <div
-        class="offer-strip"
-        class:has-extra-col={columns.length > 5}
-        class:is-refresh-1={refreshPhase === 1}
-        class:is-refresh-2={refreshPhase === 2}
-        style:--tile-count={columns.length}
-        role="group"
-        aria-label="Facility training offers"
-        onmouseleave={() => onhoverfacility?.(null)}
+  {:else if bestRaceToday}
+    {@const image = bestRaceToday.image}
+    {@const rw = bestRaceToday.reward}
+    {@const description = optionalRaceTitle(bestRaceToday)}
+    <div
+      data-part="raceCallout"
+      class="training-callout-btn"
+    >
+      <Button
+        variant="secondary"
+        size="sm"
+        title={description}
+        ariaLabel={description}
+        onclick={() => onopenraces?.()}
       >
-        {#each columns as col (col.id)}
-          {@const icon = col.icon && statIcon(col.icon)}
-          {@const isHovered = hoveredFacility === col.facilityIndex}
-          {@const isSelected = selectedFacility === col.facilityIndex}
-          {@const isLive = liveSelectedFacility === col.facilityIndex}
-          {@const statVar = statColorVar(col)}
-          <div
-            role="presentation"
-            class="offer-col"
-            class:is-best={isBestPick(col)}
-            class:is-rainbow={hud.show.rainbowMarkers && rows.rainbows && col.rainbowCount > 0}
-            class:is-active={isHovered || isSelected}
-            class:is-hovered={isHovered}
-            class:is-live={isLive}
-            style:--tile-stat={statVar}
-            title={offerTitle(col)}
-            onclick={(event) => selectFromCell(event, col)}
-            onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
-          >
-            <button
-              type="button"
-              class="tile-top"
-              aria-label={offerTitle(col)}
-              aria-pressed={isSelected}
-              onfocus={() => onhoverfacility?.(col.facilityIndex)}
-              onblur={() => onhoverfacility?.(null)}
-            >
-              <span class="tile-primary">
-                {#if hud.show.trainingIcons && icon && !failedImages.has(icon)}
-                  <img
-                    src={icon}
-                    onerror={() => markImageFailed(icon)}
-                    alt=""
-                    width="16"
-                    height="16"
-                    decoding="async"
-                  />
-                {/if}
-                <strong class="tile-primary-val">{col.shortLabel}</strong>
-                {#if isLive}
-                  <span
-                    class="live-dot"
-                    title="Currently selected in game"
-                  ></span>
-                {/if}
-              </span>
+        <span class="callout-race-inner">
+          {#if image && !failedImages.has(image)}
+            <img
+              class="callout-race-banner"
+              src={image}
+              alt=""
+              width="24"
+              height="12"
+              decoding="async"
+              onerror={() => markImageFailed(image)}
+            />
+          {/if}
+          <span class="race-kind">Optional {bestRaceToday.grade}</span>
+          <span>{bestRaceToday.shortName || bestRaceToday.name}</span>
+          {#if rw.fanGain !== null}
+            <span class="race-fans">{formatCompactFans(rw.fanGain)} fans</span>
+          {/if}
+        </span>
+      </Button>
+    </div>
+  {/if}
+{/snippet}
 
-              {#if rows.levels && col.level !== null}
-                <span class="tile-lv">Level {col.level}</span>
-              {/if}
-            </button>
-            {#if rows.evScore}
-              <div class={`tile-ev-block ev-tier--${evTier(col)}`}>
-                {@render evScore(col)}
-              </div>
-            {:else if isBestPick(col)}
-              <span class="ev-best-tag">Best</span>
-            {/if}
+{#snippet offerCard(col: CareerFacilityColumn)}
+  {@const icon = col.icon && statIcon(col.icon)}
+  {@const isHovered = hoveredFacility === col.facilityIndex}
+  {@const isSelected = selectedFacility === col.facilityIndex}
+  {@const isLive = liveSelectedFacility === col.facilityIndex}
+  {@const statVar = statColorVar(col)}
+  <div
+    role="presentation"
+    class="offer-col"
+    data-part={offerPart(col.statKey)}
+    class:is-best={isBestPick(col)}
+    class:is-rainbow={hud.show.rainbowMarkers && rows.rainbows && col.rainbowCount > 0}
+    class:is-active={isHovered || isSelected}
+    class:is-hovered={isHovered}
+    class:is-live={isLive}
+    style:--tile-stat={statVar}
+    title={offerTitle(col)}
+    onclick={(event) => selectFromCell(event, col)}
+    onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
+  >
+    <button
+      type="button"
+      class="tile-top"
+      aria-label={offerTitle(col)}
+      aria-pressed={isSelected}
+      onfocus={() => onhoverfacility?.(col.facilityIndex)}
+      onblur={() => onhoverfacility?.(null)}
+    >
+      <span class="tile-primary">
+        {#if hud.show.trainingIcons && icon && !failedImages.has(icon)}
+          <img
+            src={icon}
+            onerror={() => markImageFailed(icon)}
+            alt=""
+            width="16"
+            height="16"
+            decoding="async"
+          />
+        {/if}
+        <strong class="tile-primary-val">{col.shortLabel}</strong>
+        {#if isLive}
+          <span
+            class="live-dot"
+            title="Currently selected in game"
+          ></span>
+        {/if}
+      </span>
 
-            {#if rows.totalGain}
-              <div class="tile-total">
-                Total
-                <strong>{signedGain(activeTotalGain(col))}</strong>
-              </div>
-            {/if}
-
-            {#if rows.rainbows && hasBonus(col)}
-              <div class="tile-badges">
-                {@render bonuses(col)}
-              </div>
-            {:else if rows.rainbows && visibleMetrics.length === 1}
-              <span class="tile-empty">No bonus</span>
-            {/if}
-
-            {#if rows.statBreakdown || rows.skillPoints}
-              <div class="tile-secondary">
-                {#if rows.statBreakdown}
-                  {@render stats(col)}
-                {/if}
-                {#if rows.skillPoints}
-                  {@render skillPoints(col)}
-                {/if}
-              </div>
-            {/if}
-
-            {#if rows.partners}
-              {#if col.partners.length && hud.partners === 'count'}
-                <TrainingPartnerRow
-                  facility={col.label}
-                  hovered={isHovered}
-                  countOnly
-                  partners={col.partners}
-                  {portrait}
-                />
-              {:else if col.partners.length}
-                <div class="tile-partners">
-                  {#each col.partners as partner (partner.id)}
-                    {@render portrait(partner)}
-                  {/each}
-                </div>
-              {:else}
-                <span class="tile-empty">Solo</span>
-              {/if}
-            {/if}
-
-            {#if rows.energy || rows.failRate}
-              <div class="tile-foot">
-                {#if rows.energy}
-                  <span
-                    class="tile-energy"
-                    class:is-gain={(col.energyDelta ?? 0) > 0}
-                  >
-                    {signedGain(col.energyDelta)} EN
-                  </span>
-                {/if}
-                {#if rows.failRate}
-                  <span class={`tile-fail ${failClass(col.failRate)}`}>
-                    {col.failRate === null ? '-' : `${col.failRate}%`} fail
-                  </span>
-                {/if}
-              </div>
-            {/if}
-          </div>
-        {/each}
+      {#if rows.levels && col.level !== null}
+        <span class="tile-lv">Level {col.level}</span>
+      {/if}
+    </button>
+    {#if rows.evScore}
+      <div class={`tile-ev-block ev-tier--${evTier(col)}`}>
+        {@render evScore(col)}
       </div>
+    {:else if isBestPick(col)}
+      <span class="ev-best-tag">Best</span>
+    {/if}
+
+    {#if rows.totalGain}
+      <div class="tile-total">
+        Total
+        <strong>{signedGain(activeTotalGain(col))}</strong>
+      </div>
+    {/if}
+
+    {#if rows.rainbows && hasBonus(col)}
+      <div class="tile-badges">
+        {@render bonuses(col)}
+      </div>
+    {:else if rows.rainbows && visibleMetrics.length === 1}
+      <span class="tile-empty">No bonus</span>
+    {/if}
+
+    {#if rows.statBreakdown || rows.skillPoints}
+      <div class="tile-secondary">
+        {#if rows.statBreakdown}
+          {@render stats(col)}
+        {/if}
+        {#if rows.skillPoints}
+          {@render skillPoints(col)}
+        {/if}
+      </div>
+    {/if}
+
+    {#if rows.partners}
+      {#if col.partners.length && hud.partners === 'count'}
+        <TrainingPartnerRow
+          facility={col.label}
+          hovered={isHovered}
+          countOnly
+          partners={col.partners}
+          {portrait}
+        />
+      {:else if col.partners.length}
+        <div class="tile-partners">
+          {#each col.partners as partner (partner.id)}
+            {@render portrait(partner)}
+          {/each}
+        </div>
+      {:else}
+        <span class="tile-empty">Solo</span>
+      {/if}
+    {/if}
+
+    {#if rows.energy || rows.failRate}
+      <div class="tile-foot">
+        {#if rows.energy}
+          <span
+            class="tile-energy"
+            class:is-gain={(col.energyDelta ?? 0) > 0}
+          >
+            {signedGain(col.energyDelta)} EN
+          </span>
+        {/if}
+        {#if rows.failRate}
+          <span class={`tile-fail ${failClass(col.failRate)}`}>
+            {col.failRate === null ? '-' : `${col.failRate}%`} fail
+          </span>
+        {/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet actionBar()}
+  <footer
+    data-part="actions"
+    class="training-action-shards"
+    aria-label="Rest, Recreation, and Race actions"
+  >
+    <div class="action-shards-list">
+      {#each footerActions as act (act.key)}
+        {#snippet actionContent()}
+          <span class="action-shard-top">
+            <span class="action-shard-name">{act.label}</span>
+            {#if act.isBest}
+              <span class="action-goal-tag action-goal-tag--success">Best</span>
+            {/if}
+            {#if act.badge}
+              <span class={`action-goal-tag action-goal-tag--${act.badgeTone}`}>
+                {act.badge}
+              </span>
+            {/if}
+            {#if act.shard}
+              <ScenarioAtlasIcon
+                kind="gm-fragment"
+                src={act.shard.image}
+                color={act.shard.color}
+                spiritId={act.shard.spiritId}
+                size={14}
+              />
+              {#if act.shard.doubled}
+                <span class="shard-x2">x2</span>
+              {/if}
+            {/if}
+          </span>
+          <span class="action-shard-outcome">{act.outcome}</span>
+        {/snippet}
+        {#if act.clickable}
+          <button
+            type="button"
+            class="action-shard-item is-clickable"
+            title={act.tooltip}
+            onclick={() => onopenraces?.()}
+          >
+            {@render actionContent()}
+          </button>
+        {:else}
+          <div
+            class="action-shard-item"
+            title={act.tooltip}
+          >
+            {@render actionContent()}
+          </div>
+        {/if}
+      {/each}
     </div>
-  {:else}
-    <div class="matrix-scroll">
-      <table
-        class="matrix-table"
-        style:--ev-scale={matrix.evScore / 100}
-        style:--total-scale={matrix.totalGain / 100}
-        style:--sp-scale={matrix.skillPoints / 100}
-        style:--energy-scale={matrix.energy / 100}
-        style:--failure-scale={matrix.failRate / 100}
-        class:is-refresh-1={refreshPhase === 1}
-        class:is-refresh-2={refreshPhase === 2}
-        onmouseleave={() => onhoverfacility?.(null)}
-      >
-        <thead>
-          <tr>
-            <th
-              scope="col"
-              onmouseenter={() => onhoverfacility?.(null)}
-            >
-              Metric
-            </th>
-            {#each columns as col (col.id)}
-              {@const isLive = liveSelectedFacility === col.facilityIndex}
-              {@const isSelected = selectedFacility === col.facilityIndex}
-              {@const icon = col.icon && statIcon(col.icon)}
-              {@const isHovered = hoveredFacility === col.facilityIndex}
-              {@const statVar = statColorVar(col)}
+  </footer>
+{/snippet}
+
+{#if only === 'actions'}
+  <section
+    class="training-band"
+    aria-label="Other actions"
+  >
+    {@render actionBar()}
+  </section>
+{:else if only === 'raceCallout'}
+  <section
+    class="training-band shortcut"
+    aria-label="Race shortcut"
+  >
+    {@render raceShortcut()}
+    {#if !goalRaceToday && !bestRaceToday}
+      <span class="tile-empty">No race this turn</span>
+    {/if}
+  </section>
+{:else if only}
+  <section
+    class="training-band single-offer"
+    aria-label={`${only.offer.label} training`}
+    onmouseleave={() => onhoverfacility?.(null)}
+  >
+    {@render offerCard(only.offer)}
+  </section>
+{:else}
+  <section
+    class="training-band"
+    aria-label="Training offers"
+  >
+    <header class="training-head hud-panel-head">
+      <div class="training-head-left">
+        <h3>Training</h3>
+        {#if rows.raceCallout}
+          {@render raceShortcut()}
+        {/if}
+        {#if hasNegativeCondition}
+          <span
+            class="training-debuff-tag"
+            title="Active negative condition: Infirmary cures it and restores +20 energy"
+          >
+            <Icon
+              name="warning"
+              size={11}
+            />
+            <span>Infirmary</span>
+          </span>
+        {/if}
+      </div>
+
+      {#if rows.viewSwitches}
+        <div class="training-controls">
+          {#if rows.totalGain || rows.statBreakdown}
+            <SegmentedControl
+              options={gainModes}
+              value={gainMode}
+              compact
+              label="Stat gain display mode"
+              onchange={changeGainMode}
+            />
+          {/if}
+          <SegmentedControl
+            options={trainingModes}
+            value={displayMode}
+            compact
+            label="Training view layout"
+            onchange={saveDisplayMode}
+          />
+        </div>
+      {/if}
+    </header>
+
+    {#if displayMode === 'tiles'}
+      <div class="offer-strip-scroll">
+        <div
+          class="offer-strip"
+          class:has-extra-col={shownColumns.length > 5}
+          class:is-refresh-1={refreshPhase === 1}
+          class:is-refresh-2={refreshPhase === 2}
+          style:--tile-count={shownColumns.length}
+          role="group"
+          aria-label="Facility training offers"
+          onmouseleave={() => onhoverfacility?.(null)}
+        >
+          {#each shownColumns as col (col.id)}
+            {@render offerCard(col)}
+          {/each}
+        </div>
+      </div>
+    {:else}
+      <div class="matrix-scroll">
+        <table
+          class="matrix-table"
+          style:--ev-scale={matrix.evScore / 100}
+          style:--total-scale={matrix.totalGain / 100}
+          style:--sp-scale={matrix.skillPoints / 100}
+          style:--energy-scale={matrix.energy / 100}
+          style:--failure-scale={matrix.failRate / 100}
+          class:is-refresh-1={refreshPhase === 1}
+          class:is-refresh-2={refreshPhase === 2}
+          onmouseleave={() => onhoverfacility?.(null)}
+        >
+          <thead>
+            <tr>
               <th
                 scope="col"
-                style:--col-stat={statVar}
-                class:is-best={isBestPick(col)}
-                class:is-rainbow={hud.show.rainbowMarkers && rows.rainbows && col.rainbowCount > 0}
-                class:is-active={isHovered || isSelected}
-                class:is-hovered={isHovered}
-                class:is-live={isLive}
-              >
-                <button
-                  type="button"
-                  class="matrix-col-btn"
-                  aria-pressed={isSelected}
-                  title={offerTitle(col)}
-                  onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
-                  onfocus={() => onhoverfacility?.(col.facilityIndex)}
-                  onblur={() => onhoverfacility?.(null)}
-                  onclick={() => handleSelectColumn(col.facilityIndex)}
-                >
-                  <span class="matrix-col-head">
-                    {#if hud.show.trainingIcons && icon && !failedImages.has(icon)}
-                      <img
-                        src={icon}
-                        onerror={() => markImageFailed(icon)}
-                        alt=""
-                        width="14"
-                        height="14"
-                        decoding="async"
-                      />
-                    {/if}
-                    <span class="matrix-col-label">{col.shortLabel}</span>
-                    {#if rows.levels && col.level !== null}
-                      <small class="col-level">Lv.{col.level}</small>
-                    {/if}
-                    {#if isLive}
-                      <span
-                        class="live-dot"
-                        title="Selected in game"
-                        aria-label="Selected in game"
-                      ></span>
-                    {/if}
-                  </span>
-                  {#if !rows.evScore && isBestPick(col)}
-                    <span class="ev-best-tag">Best</span>
-                  {/if}
-                </button>
-              </th>
-            {/each}
-          </tr>
-        </thead>
-        <tbody>
-          {#each visibleMetrics as metric (metric)}
-            <tr class:matrix-ev-row={metric === 'evScore'}>
-              <th
-                scope="row"
                 onmouseenter={() => onhoverfacility?.(null)}
               >
-                {MATRIX_LABELS[metric]}
+                Metric
               </th>
-              {#each columns as col (col.id)}
-                <td
-                  style:--col-stat={statColorVar(col)}
-                  class:partners-cell={metric === 'partners'}
-                  class={metric === 'evScore' ? `ev-cell ev-cell--${evTier(col)}` : undefined}
+              {#each shownColumns as col (col.id)}
+                {@const isLive = liveSelectedFacility === col.facilityIndex}
+                {@const isSelected = selectedFacility === col.facilityIndex}
+                {@const icon = col.icon && statIcon(col.icon)}
+                {@const isHovered = hoveredFacility === col.facilityIndex}
+                {@const statVar = statColorVar(col)}
+                <th
+                  scope="col"
+                  data-part={offerPart(col.statKey)}
+                  style:--col-stat={statVar}
                   class:is-best={isBestPick(col)}
                   class:is-rainbow={hud.show.rainbowMarkers &&
                     rows.rainbows &&
                     col.rainbowCount > 0}
-                  class:is-active={hoveredFacility === col.facilityIndex ||
-                    selectedFacility === col.facilityIndex}
-                  class:is-hovered={hoveredFacility === col.facilityIndex}
-                  class:is-live={liveSelectedFacility === col.facilityIndex}
-                  class:is-gain={metric === 'energy' && (col.energyDelta ?? 0) > 0}
-                  onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
-                  onclick={(event) => selectFromCell(event, col)}
+                  class:is-active={isHovered || isSelected}
+                  class:is-hovered={isHovered}
+                  class:is-live={isLive}
                 >
-                  {#if metric === 'evScore'}
-                    <div class="matrix-ev-cell">
-                      {@render evScore(col)}
-                    </div>
-                  {:else if metric === 'totalGain'}
-                    <span class="matrix-reading">
-                      <strong class="matrix-total-val">{signedGain(activeTotalGain(col))}</strong>
+                  <button
+                    type="button"
+                    class="matrix-col-btn"
+                    aria-pressed={isSelected}
+                    title={offerTitle(col)}
+                    onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
+                    onfocus={() => onhoverfacility?.(col.facilityIndex)}
+                    onblur={() => onhoverfacility?.(null)}
+                    onclick={() => handleSelectColumn(col.facilityIndex)}
+                  >
+                    <span class="matrix-col-head">
+                      {#if hud.show.trainingIcons && icon && !failedImages.has(icon)}
+                        <img
+                          src={icon}
+                          onerror={() => markImageFailed(icon)}
+                          alt=""
+                          width="14"
+                          height="14"
+                          decoding="async"
+                        />
+                      {/if}
+                      <span class="matrix-col-label">{col.shortLabel}</span>
+                      {#if rows.levels && col.level !== null}
+                        <small class="col-level">Lv.{col.level}</small>
+                      {/if}
+                      {#if isLive}
+                        <span
+                          class="live-dot"
+                          title="Selected in game"
+                          aria-label="Selected in game"
+                        ></span>
+                      {/if}
                     </span>
-                  {:else if metric === 'statBreakdown'}
-                    <span class="matrix-stat-list">
-                      {@render stats(col)}
-                    </span>
-                  {:else if metric === 'skillPoints'}
-                    <span class="matrix-reading">
-                      {@render skillPoints(col)}
-                    </span>
-                  {:else if metric === 'energy'}
-                    <span class="matrix-reading">
-                      <span class="matrix-energy">{signedGain(col.energyDelta)}</span>
-                    </span>
-                  {:else if metric === 'failRate'}
-                    <span class="matrix-reading">
-                      <span class={`matrix-fail ${failClass(col.failRate)}`}>
-                        {col.failRate === null ? '-' : `${col.failRate}%`}
-                      </span>
-                    </span>
-                  {:else if metric === 'rainbows' && hasBonus(col)}
-                    <span class="matrix-bonus-cell">
-                      {@render bonuses(col)}
-                    </span>
-                  {:else if metric === 'partners' && col.partners.length}
-                    <TrainingPartnerRow
-                      facility={col.label}
-                      hovered={hoveredFacility === col.facilityIndex}
-                      countOnly={hud.partners === 'count'}
-                      partners={col.partners}
-                      {portrait}
-                    />
-                  {:else}
-                    <span class="matrix-dash">-</span>
-                  {/if}
-                </td>
+                    {#if !rows.evScore && isBestPick(col)}
+                      <span class="ev-best-tag">Best</span>
+                    {/if}
+                  </button>
+                </th>
               {/each}
             </tr>
-          {/each}
-        </tbody>
-      </table>
-    </div>
-  {/if}
-
-  {#if rows.actions}
-    <footer
-      class="training-action-shards"
-      aria-label="Rest, Recreation, and Race actions"
-    >
-      <div class="action-shards-list">
-        {#each footerActions as act (act.key)}
-          {#snippet actionContent()}
-            <span class="action-shard-top">
-              <span class="action-shard-name">{act.label}</span>
-              {#if act.isBest}
-                <span class="action-goal-tag action-goal-tag--success">Best</span>
-              {/if}
-              {#if act.badge}
-                <span class={`action-goal-tag action-goal-tag--${act.badgeTone}`}>
-                  {act.badge}
-                </span>
-              {/if}
-              {#if act.shard}
-                <ScenarioAtlasIcon
-                  kind="gm-fragment"
-                  src={act.shard.image}
-                  color={act.shard.color}
-                  spiritId={act.shard.spiritId}
-                  size={14}
-                />
-                {#if act.shard.doubled}
-                  <span class="shard-x2">x2</span>
-                {/if}
-              {/if}
-            </span>
-            <span class="action-shard-outcome">{act.outcome}</span>
-          {/snippet}
-          {#if act.clickable}
-            <button
-              type="button"
-              class="action-shard-item is-clickable"
-              title={act.tooltip}
-              onclick={() => onopenraces?.()}
-            >
-              {@render actionContent()}
-            </button>
-          {:else}
-            <div
-              class="action-shard-item"
-              title={act.tooltip}
-            >
-              {@render actionContent()}
-            </div>
-          {/if}
-        {/each}
+          </thead>
+          <tbody>
+            {#each visibleMetrics as metric (metric)}
+              <tr class:matrix-ev-row={metric === 'evScore'}>
+                <th
+                  scope="row"
+                  onmouseenter={() => onhoverfacility?.(null)}
+                >
+                  {MATRIX_LABELS[metric]}
+                </th>
+                {#each shownColumns as col (col.id)}
+                  <td
+                    style:--col-stat={statColorVar(col)}
+                    class:partners-cell={metric === 'partners'}
+                    class={metric === 'evScore' ? `ev-cell ev-cell--${evTier(col)}` : undefined}
+                    class:is-best={isBestPick(col)}
+                    class:is-rainbow={hud.show.rainbowMarkers &&
+                      rows.rainbows &&
+                      col.rainbowCount > 0}
+                    class:is-active={hoveredFacility === col.facilityIndex ||
+                      selectedFacility === col.facilityIndex}
+                    class:is-hovered={hoveredFacility === col.facilityIndex}
+                    class:is-live={liveSelectedFacility === col.facilityIndex}
+                    class:is-gain={metric === 'energy' && (col.energyDelta ?? 0) > 0}
+                    onpointerenter={(event) => previewColumn(event, col.facilityIndex)}
+                    onclick={(event) => selectFromCell(event, col)}
+                  >
+                    {#if metric === 'evScore'}
+                      <div class="matrix-ev-cell">
+                        {@render evScore(col)}
+                      </div>
+                    {:else if metric === 'totalGain'}
+                      <span class="matrix-reading">
+                        <strong class="matrix-total-val">{signedGain(activeTotalGain(col))}</strong>
+                      </span>
+                    {:else if metric === 'statBreakdown'}
+                      <span class="matrix-stat-list">
+                        {@render stats(col)}
+                      </span>
+                    {:else if metric === 'skillPoints'}
+                      <span class="matrix-reading">
+                        {@render skillPoints(col)}
+                      </span>
+                    {:else if metric === 'energy'}
+                      <span class="matrix-reading">
+                        <span class="matrix-energy">{signedGain(col.energyDelta)}</span>
+                      </span>
+                    {:else if metric === 'failRate'}
+                      <span class="matrix-reading">
+                        <span class={`matrix-fail ${failClass(col.failRate)}`}>
+                          {col.failRate === null ? '-' : `${col.failRate}%`}
+                        </span>
+                      </span>
+                    {:else if metric === 'rainbows' && hasBonus(col)}
+                      <span class="matrix-bonus-cell">
+                        {@render bonuses(col)}
+                      </span>
+                    {:else if metric === 'partners' && col.partners.length}
+                      <TrainingPartnerRow
+                        facility={col.label}
+                        hovered={hoveredFacility === col.facilityIndex}
+                        countOnly={hud.partners === 'count'}
+                        partners={col.partners}
+                        {portrait}
+                      />
+                    {:else}
+                      <span class="matrix-dash">-</span>
+                    {/if}
+                  </td>
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
       </div>
-    </footer>
-  {/if}
-</section>
+    {/if}
+
+    {#if rows.actions}
+      {@render actionBar()}
+    {/if}
+  </section>
+{/if}
 
 {#if explained && rows.evScore}
   <TrainingEvDialog

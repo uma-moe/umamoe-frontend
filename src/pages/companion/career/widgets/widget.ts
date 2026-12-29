@@ -4,7 +4,13 @@ export const WIDGET_IDS = [
   'widget3',
   'widget4',
   'widget5',
-  'widget6'
+  'widget6',
+  'widget7',
+  'widget8',
+  'widget9',
+  'widget10',
+  'widget11',
+  'widget12'
 ] as const;
 export type WidgetId = (typeof WIDGET_IDS)[number];
 export const MAX_WIDGET_SOURCE = 16384;

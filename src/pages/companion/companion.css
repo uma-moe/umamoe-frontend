@@ -1,5 +1,6 @@
 /* Players set the size of the page itself. The window around it keeps the default. */
 .companion-window,
+.companion-editor,
 .companion-shell,
 .companion-shell :global([data-card-text]) {
   --font-xs: max(12px, calc(var(--font-sm) - 2px));
@@ -45,11 +46,35 @@
   scrollbar-gutter: stable;
 }
 
-.companion-window:has(:global(.panel-settings.narrow .editor-body:not([hidden])))
-  .companion-viewport::after {
-  content: '';
+.companion-body {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+.companion-editor {
   flex: none;
-  height: calc(min(390px, 36dvh) + 58px);
+  box-sizing: border-box;
+  width: clamp(224px, 27%, 320px);
+  min-height: 0;
+  padding-top: 4px;
+}
+
+.preview-bar {
+  position: absolute;
+  z-index: 20;
+  bottom: 14px;
+  left: 50%;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--card-surface-bg);
+  box-shadow: var(--shadow-dropdown);
+  transform: translateX(-50%);
 }
 
 /* The scrollbar takes the place of the right padding, so the page lines up with the top bar. */
@@ -68,7 +93,8 @@
   }
 }
 
-.companion-shell {
+.companion-shell,
+.companion-editor {
   --accent-primary: var(--stat-speed);
   --accent-primary-rgb: 100 181 246;
   --color-accent: var(--stat-speed);
@@ -86,6 +112,9 @@
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-5: 1.25rem;
+}
+
+.companion-shell {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -94,7 +123,7 @@
   flex: none;
 }
 
-:global(:root[data-theme='light']) .companion-shell {
+:global(:root[data-theme='light']) :is(.companion-shell, .companion-editor) {
   --accent-primary-rgb: 23 105 170;
   --color-accent-soft: rgb(23 105 170 / 0.12);
   --bond-low: #0284c7;

@@ -85,6 +85,7 @@
 
 <div
   class="stat-cell"
+  data-part={standalone ? undefined : bar.key}
   class:standalone
   class:show-gains={showGains}
   data-align={preferences?.align ?? 'left'}

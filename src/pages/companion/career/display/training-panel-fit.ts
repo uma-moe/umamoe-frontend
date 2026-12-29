@@ -1,4 +1,5 @@
 import { isStatBlock, type BuiltInBlock, type TrainingSection } from './training-layout';
+import { isHudPart, partDefinition } from './hud-parts';
 import type { CardPreferences } from './training-display';
 
 interface PanelSize {
@@ -87,8 +88,15 @@ export function fitTrainingPanel(
   if (detail === 'summary') return { compact: true, zoom: 1 };
   if (block !== 'status' && isStatBlock(block)) return { compact: false, zoom: 1 };
 
-  const size = PANEL_SIZES[block];
   if (detail === 'full') return { compact: false, zoom: 1 };
+
+  if (block !== 'status' && isHudPart(block)) {
+    const part = partDefinition(block);
+    const scale = Math.min(width / part.width, height / part.height);
+    return { compact: false, zoom: Math.max(1, Math.min(4, scale)) };
+  }
+
+  const size = PANEL_SIZES[block];
 
   const min = size.summaryBelow;
   const compact = width < min.width || height < min.height;

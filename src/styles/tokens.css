@@ -99,6 +99,10 @@
   --stat-power: #ffcc80;
   --stat-guts: #ce93d8;
   --stat-wit: #81c784;
+  --hud-good: #4ade80;
+  --hud-high: #38bdf8;
+  --hud-warn: #fbbf24;
+  --hud-bad: #f87171;
   --distance-sprint: #ff9800;
   --distance-mile: #4caf50;
   --distance-medium: #2196f3;
@@ -377,6 +381,10 @@
   --stat-power: #a65d00;
   --stat-guts: #7b2b88;
   --stat-wit: #287a31;
+  --hud-good: #15803d;
+  --hud-high: #0369a1;
+  --hud-warn: #b45309;
+  --hud-bad: #dc2626;
   --lineage-main: #a65d00;
   --lineage-parent: #1769aa;
   --lineage-grandparent: #7b2b88;

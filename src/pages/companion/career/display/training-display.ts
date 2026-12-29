@@ -1,5 +1,17 @@
 import type { CompanionStageLayout } from '../../companion-scale';
 import { MATRIX_ROWS, readHudNumbers } from './hud-numbers';
+import { DEFAULT_LOOK, readLook } from './hud-look';
+import { readBlockStyle, type BlockStyle } from './block-style';
+import {
+  HUD_PARTS,
+  OFFERS,
+  SUPPORT_CARDS,
+  isHudPart,
+  partsOf,
+  type HudPart,
+  type OfferPart,
+  type SupportCardPart
+} from './hud-parts';
 import {
   isWidgetId,
   readWidgets,
@@ -12,14 +24,15 @@ import {
   MAX_GRID_ROWS,
   readLegacyTrainingGrid,
   readTrainingGrid,
-  removeGridWidget,
+  removeGridBlock,
   type TrainingGrid
 } from './training-grid';
 import {
   TRAINING_BLOCKS,
+  isSection,
   isStatBlock,
+  readOrder,
   readTrainingOrder,
-  type BuiltInBlock,
   type TrainingBlock
 } from './training-layout';
 
@@ -38,10 +51,12 @@ export const DEFAULT_FACILITY_ROW_PREFS = {
   recommendation: true,
   levels: true,
   raceCallout: true,
-  actions: true
+  actions: true,
+  viewSwitches: false
 };
 
 export const DEFAULT_TURN_HEADER_DISPLAY = {
+  calendar: true,
   mood: true,
   conditions: true,
   endingBonus: true,
@@ -53,6 +68,25 @@ export const DEFAULT_TURN_HEADER_DISPLAY = {
   stats: true,
   advisory: true
 };
+
+export const HEADER_BANDS = ['vitals', 'stats', 'advisory'] as const;
+export type HeaderBand = (typeof HEADER_BANDS)[number];
+export const HEADER_VITALS = ['energy', 'skillPoints', 'fans', 'rating'] as const;
+export type HeaderVital = (typeof HEADER_VITALS)[number];
+
+export interface HeaderOrder {
+  bands: HeaderBand[];
+  vitals: HeaderVital[];
+}
+
+export function readHeaderOrder(value: unknown): HeaderOrder {
+  const saved = isRecord(value) ? value : {};
+
+  return {
+    bands: readOrder(saved.bands, HEADER_BANDS),
+    vitals: readOrder(saved.vitals, HEADER_VITALS)
+  };
+}
 
 const automaticGrids: Record<CompanionStageLayout, TrainingGrid | undefined> = {
   wide: undefined,
@@ -75,7 +109,12 @@ export type SkillImages = Partial<typeof DEFAULT_SKILL_IMAGES>;
 export const TRACK_HEIGHT = { min: 6, max: 22 };
 export const STAT_PARTS = ['statIcons', 'statRanks', 'statCaps', 'statChanges', 'statBar'] as const;
 
-export interface CardPreferences extends SkillImages {
+export type PanelHeading = 'full' | 'controls' | 'hidden';
+
+export interface CardPreferences extends SkillImages, BlockStyle {
+  heading?: PanelHeading;
+  /** Stacks a single support card instead of drawing it as a row. */
+  stacked?: boolean;
   spacing?: number;
   groupGap?: number;
   trackHeight?: number;
@@ -90,7 +129,7 @@ export interface CardPreferences extends SkillImages {
   detail?: 'full' | 'summary';
 }
 
-export type TrainingCards = Partial<Record<BuiltInBlock, CardPreferences>>;
+export type TrainingCards = Partial<Record<TrainingBlock, CardPreferences>>;
 const defaultCards: TrainingCards = {};
 
 const HUD_READINGS = {
@@ -159,12 +198,30 @@ export const DEFAULT_HUD: HudDisplay = {
   show: HUD_READINGS
 };
 
+const allOffers: Record<OfferPart, boolean> = {
+  offerSpeed: true,
+  offerStamina: true,
+  offerPower: true,
+  offerGuts: true,
+  offerWit: true
+};
+const allSupports: Record<SupportCardPart, boolean> = {
+  card1: true,
+  card2: true,
+  card3: true,
+  card4: true,
+  card5: true,
+  card6: true
+};
+
 const DEFAULT_DISPLAY_SETTINGS = {
   gridVersion: 2,
   grids: automaticGrids,
   fitHeights: automaticHeights,
   cards: defaultCards,
   hud: DEFAULT_HUD,
+  look: DEFAULT_LOOK,
+  headerOrder: readHeaderOrder(null),
   numbers: readHudNumbers(null),
   widgets: defaultWidgets,
   order: readTrainingOrder(null),
@@ -185,6 +242,8 @@ const DEFAULT_DISPLAY_SETTINGS = {
   header: DEFAULT_TURN_HEADER_DISPLAY,
   stats: { speed: true, stamina: true, power: true, guts: true, wit: true },
   rows: DEFAULT_FACILITY_ROW_PREFS,
+  offers: allOffers,
+  supports: allSupports,
   footer: {
     counters: true,
     levels: true,
@@ -201,9 +260,12 @@ export interface LayoutPreset {
 }
 export const MAX_PRESETS = 8;
 export const MAX_PRESET_NAME = 36;
-export type TrainingDisplay = DisplaySettings & { presets: LayoutPreset[] };
+export const DEFAULT_LAYOUT_NAME = 'My layout';
+/** The active layout holds the live settings. The others wait in `presets`. */
+export type TrainingDisplay = DisplaySettings & { active: string; presets: LayoutPreset[] };
 export const DEFAULT_TRAINING_DISPLAY: TrainingDisplay = {
   ...DEFAULT_DISPLAY_SETTINGS,
+  active: DEFAULT_LAYOUT_NAME,
   presets: []
 };
 export type TurnHeaderDisplay = TrainingDisplay['header'];
@@ -242,18 +304,133 @@ export function resetTrainingLayout(display: TrainingDisplay, layout: CompanionS
 
 export const OFFER_DETAILS = MATRIX_ROWS satisfies readonly (keyof FacilityTableRowPrefs)[];
 
-export function hideTrainingBlock(display: TrainingDisplay, block: TrainingBlock): TrainingDisplay {
+type FlagGroup = 'header' | 'stats' | 'rows' | 'footer' | 'panels' | 'offers' | 'supports';
+type PartFlag =
+  | { [Group in FlagGroup]: { group: Group; key: keyof TrainingDisplay[Group] } }[FlagGroup]
+  | { group: 'show'; key: 'staff' | 'fanFest' | 'learned' };
+
+function partFlag(part: HudPart): PartFlag {
+  if (isStatBlock(part)) return { group: 'stats', key: part };
+
+  const offer = OFFERS.find((id) => id === part);
+  if (offer) return { group: 'offers', key: offer };
+
+  const card = SUPPORT_CARDS.find((id) => id === part);
+  if (card) return { group: 'supports', key: card };
+
+  switch (part) {
+    case 'calendar':
+    case 'mood':
+    case 'conditions':
+    case 'energy':
+    case 'skillPoints':
+    case 'fans':
+    case 'rating':
+    case 'advisory':
+      return { group: 'header', key: part };
+    case 'actions':
+    case 'raceCallout':
+      return { group: 'rows', key: part };
+    case 'staff':
+    case 'fanFest':
+    case 'learned':
+      return { group: 'show', key: part };
+    case 'pace':
+      return { group: 'panels', key: part };
+    case 'fanCheck':
+      return { group: 'footer', key: 'fans' };
+    case 'counters':
+    case 'levels':
+    case 'inspiration':
+      return { group: 'footer', key: part };
+    default:
+      throw new Error(`Unknown HUD part: ${part}`);
+  }
+}
+
+export function isPartEnabled(display: TrainingDisplay, part: HudPart): boolean {
+  if (isStatBlock(part)) return display.header.stats && display.stats[part];
+
+  const flag = partFlag(part);
+  if (flag.group === 'show') return display.hud.show[flag.key];
+
+  const flags: Partial<Record<string, boolean>> = display[flag.group];
+  return flags[flag.key] === true;
+}
+
+export function setPartEnabled(
+  display: TrainingDisplay,
+  part: HudPart,
+  enabled: boolean
+): TrainingDisplay {
+  const flag = partFlag(part);
+  if (flag.group === 'show') {
+    const show = { ...display.hud.show, [flag.key]: enabled };
+    return { ...display, hud: { ...display.hud, show } };
+  }
+
+  const next = { ...display, [flag.group]: { ...display[flag.group], [flag.key]: enabled } };
+  if (flag.group === 'stats' && enabled) next.header = { ...next.header, stats: true };
+
+  return next;
+}
+
+/** Whether the part has its own place in this window shape. */
+export function isPartOut(
+  display: TrainingDisplay,
+  part: HudPart,
+  layout: CompanionStageLayout
+): boolean {
+  return display.grids[layout]?.[part] !== undefined;
+}
+
+/** What the panels show themselves, without the parts that were taken out of them. */
+export function panelDisplay(
+  display: TrainingDisplay,
+  layout: CompanionStageLayout
+): TrainingDisplay {
+  const grid = display.grids[layout];
+  if (!grid) return display;
+
+  return HUD_PARTS.reduce(
+    (docked, part) => (grid[part] ? setPartDocked(docked, part) : docked),
+    display
+  );
+}
+
+function setPartDocked(display: TrainingDisplay, part: HudPart) {
+  return isPartEnabled(display, part) ? setPartEnabled(display, part, false) : display;
+}
+
+function setPanelParts(
+  display: TrainingDisplay,
+  panel: 'details' | 'footer',
+  layout: CompanionStageLayout | undefined,
+  enabled: boolean
+) {
+  return partsOf(panel).reduce(
+    (next, part) =>
+      layout && isPartOut(display, part, layout) ? next : setPartEnabled(next, part, enabled),
+    display
+  );
+}
+
+/** Parts that stand alone in `layout` stay visible when their panel is hidden. */
+export function setBlockVisible(
+  display: TrainingDisplay,
+  block: TrainingBlock,
+  visible: boolean,
+  layout?: CompanionStageLayout
+): TrainingDisplay {
   if (isWidgetId(block)) {
     const widgets = display.widgets.map((widget) =>
-      widget.id === block ? { ...widget, visible: false } : widget
+      widget.id === block ? { ...widget, visible } : widget
     );
 
     return { ...display, widgets };
   }
 
-  if (isStatBlock(block)) {
-    return { ...display, stats: { ...display.stats, [block]: false } };
-  }
+  if (isHudPart(block)) return setPartEnabled(display, block, visible);
 
   switch (block) {
     case 'header':
@@ -264,16 +441,15 @@ export function hideTrainingBlock(display: TrainingDisplay, block: TrainingBlock
     case 'skills':
     case 'deck':
     case 'scenario':
-      return { ...display, panels: { ...display.panels, [block]: false } };
+      return { ...display, panels: { ...display.panels, [block]: visible } };
     case 'spotlight':
-      return { ...display, panels: { ...display.panels, events: false, preRace: false } };
-    case 'details':
-      return { ...display, panels: { ...display.panels, goals: false, pace: false } };
+      return { ...display, panels: { ...display.panels, events: visible, preRace: visible } };
+    case 'details': {
+      const next = { ...display, panels: { ...display.panels, goals: visible } };
+      return setPanelParts(next, 'details', layout, visible);
+    }
     case 'footer':
-      return {
-        ...display,
-        footer: { counters: false, levels: false, fans: false, inspiration: false }
-      };
+      return setPanelParts(display, 'footer', layout, visible);
     default: {
       const unknown: never = block;
       throw new Error(`Unknown training block: ${unknown}`);
@@ -287,8 +463,8 @@ function retainWidgetSlots(grids: DisplaySettings['grids'], ids: Set<WidgetId>) 
     if (ids.has(id) || (!result.wide?.[id] && !result.tall?.[id])) continue;
 
     result = {
-      wide: removeGridWidget(result.wide, id),
-      tall: removeGridWidget(result.tall, id)
+      wide: removeGridBlock(result.wide, id),
+      tall: removeGridBlock(result.tall, id)
     };
   }
 
@@ -304,14 +480,19 @@ export function updateWidgets(display: TrainingDisplay, widgets: HudWidget[]): T
     visible: visible.filter((id) => ids.has(id))
   }));
 
-  return { ...display, widgets, grids, presets };
+  const cards = { ...display.cards };
+  for (const id of WIDGET_IDS) {
+    if (!ids.has(id)) delete cards[id];
+  }
+
+  return { ...display, widgets, grids, cards, presets };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export const CARD_TEXT_SIZE = { min: 90, max: 135, step: 5 } as const;
+export const CARD_TEXT_SIZE = { min: 85, max: 250, step: 5 } as const;
 
 function isCardSize(size: unknown): size is number {
   const { min, max, step } = CARD_TEXT_SIZE;
@@ -327,16 +508,21 @@ function readCards(value: unknown): TrainingCards {
   if (!isRecord(value)) return cards;
 
   for (const block of TRAINING_BLOCKS) {
-    if (isWidgetId(block)) continue;
-
     const saved = value[block];
     if (!isRecord(saved)) continue;
 
-    const card: CardPreferences = {};
+    const card: CardPreferences = readBlockStyle(saved);
+    if (isWidgetId(block)) {
+      if (Object.keys(card).length) cards[block] = card;
+      continue;
+    }
+
     if (isCardSize(saved.size)) card.size = saved.size;
     if (saved.detail === 'full' || saved.detail === 'summary') card.detail = saved.detail;
     if (inRange(saved.spacing, ROW_SPACING.min, ROW_SPACING.max)) card.spacing = saved.spacing;
     if (inRange(saved.groupGap, 0, 16)) card.groupGap = saved.groupGap;
+    if (saved.heading === 'controls' || saved.heading === 'hidden') card.heading = saved.heading;
+    if (saved.stacked === true) card.stacked = true;
     if (block === 'timeline' && inRange(saved.trackHeight, TRACK_HEIGHT.min, TRACK_HEIGHT.max)) {
       card.trackHeight = saved.trackHeight;
     }
@@ -348,9 +534,12 @@ function readCards(value: unknown): TrainingCards {
       }
     }
 
-    if (isStatBlock(block)) {
+    if (!isSection(block)) {
       if (saved.align === 'left' || saved.align === 'center' || saved.align === 'right')
         card.align = saved.align;
+    }
+
+    if (isStatBlock(block)) {
       if (saved.label === 'full' || saved.label === 'short' || saved.label === 'hidden')
         card.label = saved.label;
       for (const key of STAT_PARTS) {
@@ -425,6 +614,8 @@ function readSettings(value: unknown): DisplaySettings {
     fitHeights: readFitHeights(saved.fitHeights),
     cards: readCards(saved.cards),
     hud: readHud(saved.hud),
+    look: readLook(saved.look),
+    headerOrder: readHeaderOrder(saved.headerOrder),
     numbers: readHudNumbers(saved.numbers),
     widgets: defaults.widgets,
     grids: {
@@ -436,10 +627,19 @@ function readSettings(value: unknown): DisplaySettings {
     header: readFlags(defaults.header, saved.header),
     stats: readFlags(defaults.stats, saved.stats),
     rows,
+    offers: readFlags(defaults.offers, saved.offers),
+    supports: readFlags(defaults.supports, saved.supports),
     footer: readFlags(defaults.footer, saved.footer)
   };
 
   return { ...display, widgets: readWidgets(saved.widgets) };
+}
+
+/** Default settings under the same name, with the player's widgets and other layouts kept. */
+export function resetDisplay(display: TrainingDisplay): TrainingDisplay {
+  const { widgets, active, presets } = display;
+
+  return readTrainingDisplay({ widgets, active, presets });
 }
 
 export function captureLayout(name: string, display: TrainingDisplay): LayoutPreset {
@@ -458,7 +658,51 @@ export function applyLayout(display: TrainingDisplay, preset: LayoutPreset): Tra
     visible: preset.visible.includes(widget.id)
   }));
 
-  return { ...readSettings(preset.settings), widgets, presets: display.presets };
+  return {
+    ...readSettings(preset.settings),
+    widgets,
+    active: display.active,
+    presets: display.presets
+  };
+}
+
+/** Swaps the active layout with a saved one, so unsaved tweaks move along with their name. */
+export function switchLayout(display: TrainingDisplay, name: string): TrainingDisplay {
+  const index = display.presets.findIndex((preset) => preset.name === name);
+  const next = display.presets[index];
+  if (!next) return display;
+
+  const presets = [...display.presets];
+  presets[index] = captureLayout(display.active, display);
+
+  return { ...applyLayout(display, next), active: next.name, presets };
+}
+
+export function layoutNames(display: TrainingDisplay): string[] {
+  return [display.active, ...display.presets.map((preset) => preset.name)];
+}
+
+export function availableLayoutName(display: TrainingDisplay, wanted: string): string {
+  const taken = new Set(layoutNames(display).map((name) => name.toLowerCase()));
+  const base = wanted.trim().slice(0, MAX_PRESET_NAME) || DEFAULT_LAYOUT_NAME;
+  if (!taken.has(base.toLowerCase())) return base;
+
+  for (let number = 2; ; number++) {
+    const suffix = ` ${number}`;
+    const name = base.slice(0, MAX_PRESET_NAME - suffix.length) + suffix;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+}
+
+/** Keeps the current layout under its name and continues in a copy. */
+export function duplicateLayout(display: TrainingDisplay, wanted: string): TrainingDisplay {
+  if (display.presets.length >= MAX_PRESETS) return display;
+
+  return {
+    ...display,
+    active: availableLayoutName(display, wanted),
+    presets: [...display.presets, captureLayout(display.active, display)]
+  };
 }
 
 function readPresets(value: unknown): LayoutPreset[] {
@@ -485,7 +729,16 @@ export function readTrainingDisplay(value: unknown): TrainingDisplay {
   const display = readSettings(value);
   const presets = readPresets(isRecord(value) ? value.presets : undefined);
 
-  return updateWidgets({ ...display, presets }, display.widgets);
+  const active = readActiveName(isRecord(value) ? value.active : undefined, presets);
+
+  return updateWidgets({ ...display, active, presets }, display.widgets);
+}
+
+function readActiveName(value: unknown, presets: LayoutPreset[]): string {
+  const saved = typeof value === 'string' ? value : '';
+  const unnamed = { ...DEFAULT_TRAINING_DISPLAY, active: '', presets };
+
+  return availableLayoutName(unnamed, saved);
 }
 
 export function loadTrainingDisplay(): TrainingDisplay {

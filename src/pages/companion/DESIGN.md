@@ -28,7 +28,7 @@ Players pick the main text size in Appearance, from 12 to 20px. The default is 1
 - **The next action comes first.** The live view shows status, then an open event or race, then the training offers. Everything a player checks less often goes below.
 - **Fill the window.** The main list grows into the free height, so extra space shows more rows.
 - **One column beside the game.** Use two columns only when each one still fits its content at full text size. If names get cut, drop a column of details or stack the panels.
-- **Phones still work.** Live panels stack in narrow windows (`@container cockpit`), and the training table scrolls sideways under its pinned labels.
+- **Made for PC.** The Companion runs beside the game or on a second screen, so do not add phone layouts. Live panels stack in narrow windows (`@container cockpit`), and the training table scrolls sideways under its pinned labels.
 - **Breakpoints follow the text.** Write container queries in `em` on a container that sets `font-size: var(--font-sm)`, so larger text moves to the roomier layout by itself.
 - **Touchable rows.** List rows are `--companion-row-height` (28px) and controls are `--companion-control-height` (30px).
 
@@ -41,6 +41,17 @@ Players pick the main text size in Appearance, from 12 to 20px. The default is 1
 - **Quiet empty values.** An unset value is a muted `-`, even when it can be edited.
 - **Do not rely on color alone.** A state that changes what the player does also has a word.
 
+## Editing the HUD
+
+- **One editor.** Every HUD setting lives in the sidebar beside the Career Helper (Widgets, Layouts, Look). Selecting a block replaces the tabs with the settings of that block. Do not add a second window or put a display switch in a live panel by default.
+- **Never cover the HUD.** The sidebar takes width from the page and the HUD zooms down to fit beside it.
+- **Every reading is a part.** List a new reading in `hud-parts.ts`, mark it with `data-part` in its panel and render it by itself in `CareerHelperPanel.svelte`. It then gets a preview in the sidebar and can be dragged out of its panel.
+- **Editing starts from what is on screen.** `measure-grid.ts` reads the automatic layout from the page, so panels stay in place when editing starts.
+- **Settings are visible.** Use switches, sliders, segments and colors with a label. Keep dropdowns for lists that are too long to show.
+- **Settings belong to a layout.** A new setting goes in `training-display.ts` with a reader that falls back to its default, so saved layouts, undo and layout codes carry it.
+- **Colors come from the look.** Use `--stat-*`, `--hud-good`, `--hud-high`, `--hud-warn` and `--hud-bad`. A hardcoded color ignores the player's palette.
+- **Tint one thing.** Only the best offer is tinted by default. Other tints wait for `data-highlight='all'`.
+
 ## Checking a change
 
-Look at the screen at 660x950 (beside the game), 660x620 (short window), 390x844 (phone), and 1300x1000 (wide). Open `/companion/career?sample=finish` in `npm run dev:demo` for the skill buying screen, `sample=1` for the live view, and `sample=sparks` for the spark reroll. If the desktop app is running, the page connects to it and shows your live career instead of the sample, so close the app first.
+Look at the screen at 660x950 (beside the game), 660x620 (short window), and 1300x1000 (wide). Open `/companion/career?sample=finish` in `npm run dev:demo` for the skill buying screen, `sample=1` for the live view, and `sample=sparks` for the spark reroll. If the desktop app is running, the page connects to it and shows your live career instead of the sample, so close the app first.

@@ -16,7 +16,7 @@
 
 .intel-pace-banner strong {
   color: var(--color-text);
-  font-weight: 750;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -66,7 +66,7 @@
 
 .pace-kpi strong {
   font-size: var(--font-sm);
-  font-weight: 750;
+  font-weight: 700;
   color: var(--color-text);
   white-space: nowrap;
 }
@@ -106,7 +106,7 @@
 
 .spark-readiness-title {
   font-size: var(--font-sm);
-  font-weight: 750;
+  font-weight: 700;
   color: var(--color-text);
   white-space: nowrap;
 }
@@ -122,7 +122,7 @@
 
 .spark-readiness-metrics strong {
   color: var(--color-text);
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .spark-pace-link {

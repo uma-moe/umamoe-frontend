@@ -5,7 +5,10 @@ import {
   updateWidgets,
   DEFAULT_TRAINING_DISPLAY,
   OFFER_DETAILS,
-  hideTrainingBlock,
+  isPartEnabled,
+  isPartOut,
+  panelDisplay,
+  setBlockVisible,
   loadTrainingDisplay,
   readTrainingDisplay,
   resetTrainingLayout,
@@ -14,13 +17,14 @@ import {
 } from './training-display';
 import { energyWidget } from '../widgets/widget-example';
 import { resetPanel } from './hud-options';
+import { HUD_PARTS } from './hud-parts';
 import { splitStats } from './training-grid';
 
 describe('Hiding Career Helper blocks', () => {
   it('keeps the turn header available', () => {
     const display = readTrainingDisplay({ header: { mood: false } });
 
-    expect(hideTrainingBlock(display, 'header')).toBe(display);
+    expect(setBlockVisible(display, 'header', false)).toBe(display);
   });
 
   it.each(['timeline', 'setup', 'training', 'skills', 'deck', 'scenario'] as const)(
@@ -29,7 +33,7 @@ describe('Hiding Career Helper blocks', () => {
       const saved = readTrainingDisplay({ rows: { failRate: false } });
       const expectedPanels = { ...saved.panels, [block]: false };
 
-      const next = hideTrainingBlock(saved, block);
+      const next = setBlockVisible(saved, block, false);
 
       expect(saved.panels[block]).toBe(true);
       expect(next).toEqual({ ...saved, panels: expectedPanels });
@@ -39,7 +43,7 @@ describe('Hiding Career Helper blocks', () => {
   it('hides events and previews together without hiding the details tabs', () => {
     const saved = readTrainingDisplay(null);
 
-    const next = hideTrainingBlock(saved, 'spotlight');
+    const next = setBlockVisible(saved, 'spotlight', false);
 
     expect(next.panels).toEqual({
       ...DEFAULT_TRAINING_DISPLAY.panels,
@@ -52,7 +56,7 @@ describe('Hiding Career Helper blocks', () => {
   it('hides goals and pace independently of the scenario panel', () => {
     const saved = readTrainingDisplay(null);
 
-    const next = hideTrainingBlock(saved, 'details');
+    const next = setBlockVisible(saved, 'details', false);
 
     expect(next.panels).toEqual({ ...DEFAULT_TRAINING_DISPLAY.panels, goals: false, pace: false });
     expect(saved).toEqual(DEFAULT_TRAINING_DISPLAY);
@@ -61,13 +65,70 @@ describe('Hiding Career Helper blocks', () => {
   it('hides every footer item while keeping fans and inspiration elsewhere', () => {
     const saved = readTrainingDisplay(null);
 
-    const next = hideTrainingBlock(saved, 'footer');
+    const next = setBlockVisible(saved, 'footer', false);
 
     expect(next).toEqual({
       ...DEFAULT_TRAINING_DISPLAY,
       footer: { counters: false, levels: false, fans: false, inspiration: false }
     });
     expect(saved).toEqual(DEFAULT_TRAINING_DISPLAY);
+  });
+});
+
+describe('Parts outside their panel', () => {
+  const grid = { header: { x: 0, y: 0, w: 96, h: 40 }, energy: { x: 0, y: 40, w: 40, h: 12 } };
+
+  it('leaves a part out of its panel only in the window shape where it stands alone', () => {
+    const display = readTrainingDisplay({ gridVersion: 2, grids: { tall: grid } });
+
+    expect(isPartOut(display, 'energy', 'tall')).toBe(true);
+    expect(panelDisplay(display, 'tall').header.energy).toBe(false);
+    expect(panelDisplay(display, 'wide')).toBe(display);
+    expect(display.header.energy).toBe(true);
+  });
+
+  it('keeps separate footer readings when the footer is hidden', () => {
+    const levels = { x: 0, y: 60, w: 50, h: 8 };
+    const display = readTrainingDisplay({ gridVersion: 2, grids: { tall: { ...grid, levels } } });
+
+    const hidden = setBlockVisible(display, 'footer', false, 'tall');
+
+    expect(hidden.footer).toEqual({
+      counters: false,
+      levels: true,
+      fans: false,
+      inspiration: false
+    });
+    expect(setBlockVisible(hidden, 'footer', true, 'tall').footer).toEqual(display.footer);
+  });
+
+  it.each(HUD_PARTS)('hides and restores %s without touching anything else', (part) => {
+    const display = readTrainingDisplay(null);
+
+    const hidden = setBlockVisible(display, part, false);
+
+    expect(isPartEnabled(display, part)).toBe(true);
+    expect(isPartEnabled(hidden, part)).toBe(false);
+    expect(setBlockVisible(hidden, part, true)).toEqual(display);
+    expect(readTrainingDisplay(hidden)).toEqual(hidden);
+  });
+
+  it('keeps valid styles for panels, parts and widgets and drops the rest', () => {
+    const display = readTrainingDisplay({
+      widgets: [energyWidget('widget1')],
+      cards: {
+        deck: { fill: '#AABBCC', fillOpacity: 40, radius: 99 },
+        energy: { textColor: 'red; }', borderWidth: 3, align: 'center' },
+        widget1: { padding: 8, size: 120 }
+      }
+    });
+
+    expect(display.cards).toEqual({
+      deck: { fill: '#aabbcc', fillOpacity: 40 },
+      energy: { borderWidth: 3, align: 'center' },
+      widget1: { padding: 8 }
+    });
+    expect(updateWidgets(display, []).cards.widget1).toBeUndefined();
   });
 });
 
@@ -118,7 +179,7 @@ describe('Career Helper display', () => {
       stats: { stamina: false }
     });
 
-    const hidden = hideTrainingBlock(saved, 'power');
+    const hidden = setBlockVisible(saved, 'power', false);
 
     expect(saved.stats.power).toBe(true);
     expect(hidden.stats).toEqual({
@@ -196,7 +257,7 @@ describe('Career Helper display', () => {
         timeline: { size: '90', detail: 'summary' },
         skill: { size: 135 },
         speed: { size: 95, detail: 'invalid' },
-        header: { size: 200 },
+        header: { size: 300 },
         deck: [],
         widget1: { size: 115 }
       }

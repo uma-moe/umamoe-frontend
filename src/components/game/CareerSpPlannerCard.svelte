@@ -14,6 +14,7 @@
     type SpPlannerStrategy
   } from '@/pages/companion/career/career-planner';
   import type { LoopPresetSkillBucket } from '@/pages/companion/career/spark-presets';
+  import CareerLearnedSkills from './CareerLearnedSkills.svelte';
   import SkillChip from './SkillChip.svelte';
   import {
     DEFAULT_SKILL_IMAGES,
@@ -90,7 +91,6 @@
   const HINT_PIPS = [1, 2, 3, 4, 5] as const;
 
   const failedSources = new SvelteSet<string>();
-  let learnedOpen = $state(true);
   let expandedCardSlots = $state.raw<Set<number>>(new Set());
   let expandedSectionKeys = $state.raw<Set<string>>(new Set());
 
@@ -1309,44 +1309,10 @@
   {/if}
 
   {#if hud.show.learned && panelMode !== 'sparks' && learnedSkills.length > 0}
-    <section
-      class="sp-learned-panel"
-      aria-label="Learned skills"
-    >
-      <button
-        type="button"
-        class="sp-learned-head"
-        aria-expanded={learnedOpen}
-        onclick={() => (learnedOpen = !learnedOpen)}
-      >
-        <span class="sp-learned-label">Learned ({learnedSkills.length})</span>
-        <span
-          class="hint-chevron"
-          class:is-open={learnedOpen}
-        >
-          <Icon
-            name="chevron"
-            size={11}
-          />
-        </span>
-      </button>
-      {#if learnedOpen}
-        <div class="sp-learned-grid">
-          {#each learnedSkills as skill, idx (`learned-${skill.skillId}-${idx}`)}
-            <span class="sp-learned-item">
-              <SkillChip
-                name={skill.name}
-                icon={skill.icon}
-                level={skill.level > 1 ? `Lv.${skill.level}` : undefined}
-                rarity={skill.rarity}
-                compact
-              />
-              {@render loopTag(skill.skillId, skill.name)}
-            </span>
-          {/each}
-        </div>
-      {/if}
-    </section>
+    <CareerLearnedSkills
+      skills={learnedSkills}
+      tag={loopTag}
+    />
   {/if}
 </section>
 
@@ -1385,7 +1351,7 @@
   .sp-title-group h3 {
     margin: 0;
     font-size: var(--font-sm);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text);
     white-space: nowrap;
     flex: none;
@@ -1397,7 +1363,7 @@
     background: rgb(var(--accent-error-rgb) / 0.16);
     color: var(--accent-error);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     line-height: 1.2;
     white-space: nowrap;
     flex: none;
@@ -1523,7 +1489,7 @@
     padding: 0 4px;
     border-radius: var(--radius-xs);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     line-height: 13px;
     white-space: nowrap;
     flex: none;
@@ -1570,7 +1536,7 @@
 
   .hint-fac-banner strong {
     color: var(--color-text);
-    font-weight: 750;
+    font-weight: 700;
   }
 
   .hint-group {
@@ -1645,7 +1611,7 @@
 
   .hint-section-title {
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     color: var(--color-text-muted);
     white-space: nowrap;
   }
@@ -1660,7 +1626,7 @@
     background: var(--surface-3);
     color: var(--color-text-muted);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     flex: none;
   }
 
@@ -1676,9 +1642,9 @@
     padding: 1px 4px;
     border-radius: var(--radius-xs);
     background: rgb(239 68 68 / 0.18);
-    color: #f87171;
+    color: var(--hud-bad);
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     line-height: 1.2;
     white-space: nowrap;
   }
@@ -1699,7 +1665,7 @@
     background: var(--surface-3);
     color: var(--color-text-muted);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     line-height: 1.2;
     white-space: nowrap;
   }
@@ -1721,13 +1687,8 @@
     padding: 1px 4px;
     border-radius: var(--radius-xs);
     background: rgb(245 158 11 / 0.16);
-    color: #fbbf24;
+    color: var(--hud-warn);
   }
-
-  :global(:root[data-theme='light']) .hint-pool-state.is-done {
-    color: #b45309;
-  }
-
   .hint-clear-wrap {
     --control-height: var(--companion-control-height);
     display: inline-flex;
@@ -1943,26 +1904,21 @@
 
   .hint-ev-delta {
     font-size: var(--font-xs);
-    font-weight: 750;
-    color: #4ade80;
+    font-weight: 700;
+    color: var(--hud-good);
     flex: none;
   }
-
-  :global(:root[data-theme='light']) .hint-ev-delta {
-    color: #15803d;
-  }
-
   .hint-status-tag {
     padding: 0 4px;
     border-radius: var(--radius-xs);
     font-size: var(--font-xs);
-    font-weight: 750;
+    font-weight: 700;
     line-height: 1.35;
   }
 
   .hint-status-tag.is-owned {
     background: rgb(34 197 94 / 0.16);
-    color: #4ade80;
+    color: var(--hud-good);
   }
 
   :global(:root[data-theme='light']) .hint-status-tag.is-owned {
@@ -1982,8 +1938,8 @@
 
   .hint-lv-num {
     font-size: var(--font-xs);
-    font-weight: 800;
-    color: #fbbf24;
+    font-weight: 700;
+    color: var(--hud-warn);
     width: 2.2em;
     text-align: right;
     flex: none;
@@ -1995,17 +1951,8 @@
   }
 
   .hint-lv-num.is-max {
-    color: #4ade80;
+    color: var(--hud-good);
   }
-
-  :global(:root[data-theme='light']) .hint-lv-num:not(.is-zero):not(.is-max) {
-    color: #b45309;
-  }
-
-  :global(:root[data-theme='light']) .hint-lv-num.is-max {
-    color: #15803d;
-  }
-
   .hint-pips {
     display: inline-flex;
     align-items: center;
@@ -2022,11 +1969,11 @@
   }
 
   .hint-pip.is-filled {
-    background: #f59e0b;
+    background: var(--hud-warn);
   }
 
   .hint-pip.is-max {
-    background: #22c55e;
+    background: var(--hud-good);
   }
 
   .hint-accordion {
@@ -2329,13 +2276,13 @@
     background: var(--surface-3);
     color: var(--color-text-subtle);
     font-size: var(--font-xs);
-    font-weight: 800;
+    font-weight: 700;
     letter-spacing: 0.03em;
   }
 
   .pick-pill--auto {
     background: rgb(34 197 94 / 0.16);
-    color: #4ade80;
+    color: var(--hud-good);
   }
 
   .pick-pill--lock {
@@ -2367,15 +2314,11 @@
 
   .sp-pts,
   .sp-exp--good {
-    color: #4ade80;
-    font-weight: 800;
+    color: var(--hud-good);
+    font-weight: 700;
   }
 
   :global(:root[data-theme='light']) .sp-pts,
-  :global(:root[data-theme='light']) .sp-exp--good {
-    color: #15803d;
-  }
-
   .sp-pts--neg {
     color: var(--accent-error);
   }
@@ -2404,15 +2347,11 @@
 
   .sp-summary-rating,
   .sp-summary-buff {
-    color: #4ade80;
-    font-weight: 800;
+    color: var(--hud-good);
+    font-weight: 700;
   }
 
   :global(:root[data-theme='light']) .sp-summary-rating,
-  :global(:root[data-theme='light']) .sp-summary-buff {
-    color: #15803d;
-  }
-
   .sp-summary-sep {
     width: 1px;
     height: 10px;
@@ -2438,82 +2377,6 @@
     font-size: var(--font-xs);
     color: var(--color-text-muted);
     flex: 1 1 auto;
-  }
-
-  .sp-learned-panel {
-    display: flex;
-    flex-direction: column;
-    border-top: 1px solid var(--border-subtle);
-    background: color-mix(in srgb, var(--surface-2) 45%, transparent);
-    min-width: 0;
-    flex: none;
-  }
-
-  .sp-learned-head {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 3px 6px;
-    min-height: 20px;
-    border: 0;
-    background: color-mix(in srgb, var(--surface-2) 70%, transparent);
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    transition: background var(--duration-fast);
-  }
-
-  .sp-learned-head:hover {
-    background: color-mix(in srgb, var(--surface-3) 75%, transparent);
-  }
-
-  .sp-learned-label {
-    font-size: var(--font-xs);
-    font-weight: 750;
-    color: var(--color-text-muted);
-    white-space: nowrap;
-    flex: none;
-  }
-
-  .sp-learned-grid {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 3px 4px;
-    padding: 4px 6px 5px;
-    max-height: 92px;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    min-width: 0;
-  }
-
-  .sp-learned-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    max-width: 100%;
-    min-width: 0;
-  }
-
-  .sp-learned-item :global(.skill-chip) {
-    font-size: var(--font-xs);
-    min-width: 0;
-    min-height: var(--learned-icon-size);
-    align-items: center;
-  }
-
-  .sp-learned-item :global(.skill-chip img) {
-    width: var(--learned-icon-size);
-    height: var(--learned-icon-size);
-  }
-
-  .sp-learned-item :global(.skill-body) {
-    align-items: center;
-    min-height: var(--learned-icon-size);
-    padding-block: 0;
   }
 
   /* Beside the deck, skill names matter more than how the price was worked out. */

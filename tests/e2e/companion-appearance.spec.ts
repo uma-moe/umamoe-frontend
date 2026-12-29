@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
+import { hudEditor, selectBlock } from './fixtures/hud-editor';
 
 async function textWidth(label: Locator) {
   return label.evaluate(async (element) => {
@@ -62,15 +63,14 @@ test('a card can change size and detail without changing other cards or forcing 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const training = page.locator('[data-training-block="training"]');
   const label = training.getByRole('rowheader', { name: 'Energy' });
-  const dialog = page.getByRole('region', { name: 'Panel settings' });
+  const dialog = hudEditor(page);
   const slider = dialog.getByRole('slider', { name: 'Text size' });
   const edit = button('Edit layout');
-  const customize = button('Customize Training offers');
   await expect(label).toBeVisible({ timeout: 15000 });
   const before = await textWidth(label);
 
   await edit.click();
-  await customize.click();
+  await selectBlock(page, 'Training offers');
   await slider.press('End');
   await dialog
     .getByRole('radiogroup', { name: 'Panel size mode' })
@@ -82,10 +82,9 @@ test('a card can change size and detail without changing other cards or forcing 
   expect(await textWidth(label)).toBeCloseTo(before, 0);
 
   await edit.click();
-  await customize.click();
+  await selectBlock(page, 'Training offers');
   await slider.press('End');
-  await dialog.getByRole('combobox', { name: 'Panel', exact: true }).click();
-  await dialog.getByRole('option', { name: 'Timeline', exact: true }).click();
+  await selectBlock(page, 'Timeline');
   await dialog
     .getByRole('radiogroup', { name: 'Panel size mode' })
     .getByRole('radio', { name: 'Collapsed' })
@@ -102,8 +101,8 @@ test('a card can change size and detail without changing other cards or forcing 
   await button('Collapse Timeline').click();
 
   await edit.click();
-  await customize.click();
-  await dialog.getByRole('button', { name: 'Reset panel' }).click();
+  await selectBlock(page, 'Training offers');
+  await dialog.getByRole('button', { name: 'Reset Training offers' }).click();
   await button('Done').click();
   await expect.poll(() => textWidth(label)).toBeCloseTo(before, 0);
   await expect(button('Expand Timeline')).toBeVisible();
@@ -249,7 +248,7 @@ test('20px text keeps all five training offers reachable beside the game and on 
   }
 
   await page.getByRole('button', { name: 'Edit layout', exact: true }).click();
-  const controls = page.locator('.training-controls');
+  const controls = page.locator('.training-head');
   await expect(controls).toBeVisible();
   const gap = await controls.evaluate((element) => {
     const matrix = document.querySelector('.matrix-scroll');

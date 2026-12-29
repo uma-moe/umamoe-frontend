@@ -1,8 +1,8 @@
 # Career Helper widgets
 
-Open **Career Helper > Edit layout > Widgets**. Drag an example onto the HUD or select **Add** to place it in an available space. Energy gauge, Turns left, Training focus, Support bonds and Skill budget all use the current turn. Select **Edit** beside an example to customize a copy. The **Live data** tab shows the available values.
+Open **Career Helper > Edit layout** and select the **Widgets** tab. Custom widgets are at the end of the list. Drag one onto the HUD, or click it to place it in an available space. Energy gauge, Turns left, Training focus, Support bonds and Skill budget all use the current turn. Select the pencil on an example to customize a copy. The **Live data** tab shows the available values.
 
-Choose **Remove** to return a widget to the library. You can drag it back, or use **Add** to restore its saved position. **Edit > Delete widget** removes the saved definition. Choose **Done** to save changes in this browser or **Cancel** to discard them. The demo and live career share the same layout.
+Select a widget on the HUD and choose **Hide** to return it to the sidebar. Drag it back, or click it to restore its saved position. **Edit code > Delete widget** removes the saved definition. Choose **Done** to save changes in this browser or **Cancel** to discard them. The demo and live career share the same layout.
 
 ## Example
 
@@ -49,6 +49,6 @@ Use simple tag and class selectors, descendant or child selectors, and comma-sep
 
 ## Limits
 
-Up to six widgets share the layout. Each has up to 16,384 characters of TypeScript, 8,192 characters of CSS and 32,768 characters of output with at most 256 elements and 16 levels of nesting. A timed-out widget pauses until you edit its code.
+Up to 12 widgets share the library. Each has up to 16,384 characters of TypeScript, 8,192 characters of CSS and 32,768 characters of output with at most 256 elements and 16 levels of nesting. A timed-out widget pauses until you edit its code.
 
 Only the host handles the WebSocket and browser storage. Widgets receive selected game values. They run in a fresh QuickJS context inside a worker without host bindings, imports or browser APIs. The result is checked against an allowlist and displayed in a sandboxed, scriptless frame. External requests, links, forms and embedded content are disabled.
