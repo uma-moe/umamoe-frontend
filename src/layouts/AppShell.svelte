@@ -42,7 +42,7 @@
 
   let menuTop = $state(60);
   let PageTour = $state<typeof import('@/components/tours/PageTour.svelte').default>();
-  let TourErrorDialog = $state<typeof import('@/components/overlays/Dialog.svelte').default>();
+  let TourUnavailableDialog = $state<typeof import('./TourUnavailableDialog.svelte').default>();
   let tourRequest = $state(0);
   let tourLoadError = $state(false);
 
@@ -61,29 +61,29 @@
   let rail: HTMLElement;
   let routeContent: HTMLElement;
 
-  function readInitialCompanionRail(): 'left' | 'right' | null {
-    if (typeof window === 'undefined') return null;
+  function readCompanionRailActive(): boolean {
     try {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('companion') === '1' && !sessionStorage.getItem('uma:companion-rail')) {
+      // The router's own get() would turn '1' into a number.
+      const companionRequested = searchParams.toURLSearchParams().get('companion') === '1';
+      if (companionRequested && !sessionStorage.getItem('uma:companion-rail')) {
         sessionStorage.setItem('uma:companion-rail', 'right');
       }
+
       const railSide = sessionStorage.getItem('uma:companion-rail');
-      if (railSide === 'left' || railSide === 'right') {
-        document.documentElement.dataset.companionRail = railSide;
-        return railSide;
-      }
+      if (railSide !== 'left' && railSide !== 'right') return false;
+
+      document.documentElement.dataset.companionRail = railSide;
+      return true;
     } catch {
-      return null;
+      return false;
     }
-    return null;
   }
 
   let ChristmasToggle = $state<typeof import('./christmas/ChristmasToggle.svelte').default>();
   let StickyFooterAd = $state<typeof import('./ads/StickyFooterAd.svelte').default>();
   let CompanionShellHost =
     $state<typeof import('@/pages/companion/CompanionShellHost.svelte').default>();
-  let companionRailActive = $state(readInitialCompanionRail() !== null);
+  let companionRailActive = $state(readCompanionRailActive());
   let companionHeaderHeight = $state(0);
 
   function shellTargets(): ShellDecorationTargets {
@@ -99,8 +99,8 @@
       })
       .catch(() => {
         tourLoadError = true;
-        void import('@/components/overlays/Dialog.svelte').then((module) => {
-          TourErrorDialog = module.default;
+        void import('./TourUnavailableDialog.svelte').then((module) => {
+          TourUnavailableDialog = module.default;
         });
       })
       .finally(() => {
@@ -190,8 +190,6 @@
 
   onMount(() => {
     if (tourAudience() === 'new') void loadTour();
-    const initialRail = readInitialCompanionRail();
-    if (initialRail) companionRailActive = true;
     void import('./christmas/ChristmasToggle.svelte')
       .then((module) => {
         ChristmasToggle = module.default;
@@ -288,19 +286,9 @@
   $effect(() => {
     router.route.pathname;
     if (isCompanion) return undefined;
-    let railSide: string | null = null;
-    try {
-      if (searchParams.get('companion') === '1' && !sessionStorage.getItem('uma:companion-rail')) {
-        sessionStorage.setItem('uma:companion-rail', 'right');
-      }
-      railSide = sessionStorage.getItem('uma:companion-rail');
-    } catch {
-      railSide = null;
-    }
-    const active = railSide === 'left' || railSide === 'right';
+    const active = readCompanionRailActive();
     companionRailActive = active;
     if (!active) return undefined;
-    document.documentElement.dataset.companionRail = railSide!;
     if (!CompanionShellHost) {
       let cancelled = false;
       void import('@/pages/companion/CompanionShellHost.svelte').then((module) => {
@@ -614,24 +602,8 @@
 {#if StickyFooterAd && !showCompanionRail}
   <StickyFooterAd />
 {/if}
-{#if tourLoadError && TourErrorDialog}
-  <TourErrorDialog
-    open
-    title="Tour unavailable"
-    onclose={() => (tourLoadError = false)}
-  >
-    <p>
-      The guided tour could not be loaded. Reload this page, then use the help button to try again.
-    </p>
-    <button
-      type="button"
-      class="account-action"
-      style="width:auto;padding:0 12px;"
-      onclick={() => location.reload()}
-    >
-      Reload page
-    </button>
-  </TourErrorDialog>
+{#if tourLoadError && TourUnavailableDialog}
+  <TourUnavailableDialog onclose={() => (tourLoadError = false)} />
 {/if}
 
 <style>
