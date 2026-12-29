@@ -2,6 +2,7 @@
   import ContentAd from '@/layouts/ads/ContentAd.svelte';
   import { umaPortrait } from '@/lib/game-assets/art-links';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
+  import { loadFactors } from '@/lib/game-data/factors/factors';
   import { loadSkills, skillPointTotal, type SkillData } from '@/lib/game-data/skills/skills';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { onMount } from 'svelte';
@@ -15,6 +16,7 @@
   import { communityRepository } from '@/pages/clubs/community-repository';
   import type { PagedResult, RankingTab, TrainerRanking } from '@/pages/clubs/community-types';
   import type { ProfileVeteran } from '@/pages/profile/profile-repository';
+  import type { PlannerAffinity } from '@/lib/lineage/planner';
   import type RankedUmaDialog from './RankedUmaDialog.svelte';
   import { rankedUmaRepository } from './ranked-uma-repository';
   import RankingsFilters from './RankingsFilters.svelte';
@@ -41,6 +43,7 @@
   let openingViewerId = $state<number>();
   let failedUma = $state<TrainerRanking>();
   let openedUma = $state.raw<ProfileVeteran>();
+  let openedUmaAffinity = $state.raw<PlannerAffinity>();
   let umaDialogOpen = $state(false);
   // Loaded with the first opened uma, since the dialog brings the simulator and lineage code.
   let UmaDialog = $state.raw<typeof RankedUmaDialog>();
@@ -98,16 +101,20 @@
     openingViewerId = entry.viewerId;
     failedUma = undefined;
     try {
-      const [uma, , dialog] = await Promise.all([
+      const [uma, , , training, dialog] = await Promise.all([
         rankedUmaRepository.load(entry.viewerId, entry.cardId),
         loadSkillCatalog(),
+        loadFactors(),
+        import('./ranked-uma-affinity'),
         import('./RankedUmaDialog.svelte')
       ]);
+      const affinity = await training.loadTrainingAffinity(uma);
 
       // Another row or another tab may have been picked while this one loaded.
       if (openingViewerId !== entry.viewerId) return;
       UmaDialog = dialog.default;
       openedUma = uma;
+      openedUmaAffinity = affinity;
       umaDialogOpen = true;
     } catch {
       if (openingViewerId === entry.viewerId) failedUma = entry;
@@ -387,6 +394,7 @@
     uma={openedUma}
     {characters}
     {skillCatalog}
+    affinity={openedUmaAffinity}
     bind:open={umaDialogOpen}
   />
 {/if}

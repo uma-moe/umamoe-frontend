@@ -33,6 +33,7 @@
     races,
     raceLoading,
     raceError,
+    showInherited,
     onplanner,
     onschedule
   }: {
@@ -43,6 +44,7 @@
     races: RaceHistoryEntry[];
     raceLoading: boolean;
     raceError: string;
+    showInherited: boolean;
     onplanner: () => void;
     onschedule: () => void;
   } = $props();
@@ -148,6 +150,7 @@
     {veteran}
     {summary}
     {family}
+    {showInherited}
     idPrefix={lineageId}
     bind:source={sparkSource}
     bind:section={sparkSection}
