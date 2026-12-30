@@ -36,9 +36,11 @@
   let searchAnchor = $state<HTMLDivElement>();
 
   const comparisonOptions = $derived(
-    skills
-      .filter((row) => !selected.includes(row.id))
-      .map((row) => ({ value: String(row.id), label: row.name + ' (ID ' + row.id + ')' }))
+    skills.map((row) => ({
+      value: String(row.id),
+      label: row.name + ' (ID ' + row.id + ')',
+      hidden: selected.includes(row.id)
+    }))
   );
 </script>
 

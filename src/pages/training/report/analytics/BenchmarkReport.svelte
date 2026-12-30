@@ -68,7 +68,9 @@
   const main = $derived(selection.main);
   const comparison = $derived(selection.comparison);
   const options = $derived(groups.map(({ key, label, image }) => ({ value: key, label, image })));
-  const others = $derived(options.filter((item) => item.value !== main?.key));
+  const others = $derived(
+    options.map((option) => ({ ...option, hidden: option.value === main?.key }))
+  );
   const primary = $derived(main ? distribution(main, measure) : null);
   const secondary = $derived(comparison ? distribution(comparison, measure) : null);
   const position = $derived(main && rating !== null ? cutoffPosition(main, rating) : null);
@@ -267,7 +269,7 @@
         {@render sample(main, false)}
         {#if comparison}
           {@render sample(comparison, true)}
-        {:else if others.length}
+        {:else if others.some((option) => !option.hidden)}
           <div class="group">
             <Combobox
               id="rating-second"

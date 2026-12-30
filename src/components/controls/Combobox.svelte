@@ -14,6 +14,8 @@
     keywords?: string;
     image?: string;
     disabled?: boolean;
+    /** Searched but never listed, so typing the name of a picked item does not suggest a lookalike. */
+    hidden?: boolean;
   }
 
   interface Props {
@@ -98,8 +100,9 @@
   const selected = $derived(options.find((option) => option.value === value));
   const expanded = $derived(open && query.trim().length >= minQueryLength);
   const filtered = $derived.by(() => {
-    if (!filter || (!editing && selected?.label === query)) return options.slice(0, maxResults);
-    return fuzzySearch(options, query, (option) => option).slice(0, maxResults);
+    const showAll = !filter || (!editing && selected?.label === query);
+    const matches = showAll ? options : fuzzySearch(options, query, (option) => option);
+    return matches.filter((option) => !option.hidden).slice(0, maxResults);
   });
 
   const visible = $derived(filtered.slice(virtualRange.start, virtualRange.end));

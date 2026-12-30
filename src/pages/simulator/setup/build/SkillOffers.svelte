@@ -69,21 +69,17 @@
   /** The shop's order, so the list can be bought in one pass; `offers.priced` keeps the optimizer's order. */
   const inShopOrder = $derived(sortByGameOrder(offers.priced, (offer) => offer.skill));
 
-  // Everything out on Global she could buy and does not have (or supersede) or have on offer yet.
+  // Everything out on Global she could buy. Skills she has, supersedes or has on offer stay hidden.
   const availableSkills = $derived<ComboboxOption[]>(
     [...skillLookup.values()]
-      .filter(
-        (skill) =>
-          isBuyableOfferSkill(skill, skillLookup, released) &&
-          !excludedOwned.has(skill.skill_id) &&
-          !onOffer.has(skill.skill_id)
-      )
+      .filter((skill) => isBuyableOfferSkill(skill, skillLookup, released))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((skill) => ({
         value: String(skill.skill_id),
         label: skill.name,
         keywords: skillSearchKeywords(skill, skillLookup),
-        image: skillIcon(skill.icon)
+        image: skillIcon(skill.icon),
+        hidden: excludedOwned.has(skill.skill_id) || onOffer.has(skill.skill_id)
       }))
   );
 

@@ -6,11 +6,14 @@ export interface SearchText {
   description?: string;
 }
 
+interface FoldedForm {
+  text: string;
+  words: string[];
+}
+
 interface FoldedText {
-  label: string;
-  labelWords: string[];
-  keywords: string;
-  keywordWords: string[];
+  labels: FoldedForm[];
+  keywords: FoldedForm[];
   description: string;
 }
 
@@ -22,14 +25,17 @@ interface RankedItem<T> {
 
 const LITERAL_RANK = {
   exactLabel: 0,
-  labelStart: 1,
-  labelWordStart: 2,
-  insideLabel: 3,
-  labelWords: 4,
-  labelAndKeywordWords: 5,
-  otherText: 6
+  wholeWordsAtLabelStart: 1,
+  wholeWords: 2,
+  labelStart: 3,
+  wordStart: 4,
+  insideLabel: 5,
+  labelWords: 6,
+  labelAndKeywordWords: 7,
+  otherText: 8
 } as const;
 
+const JOINING_PUNCTUATION = /['’.]/g;
 /** Skill tiers are part of the name, so these symbols stay searchable. */
 const IGNORED_SYMBOLS = /[^\p{L}\p{M}\p{N}○◯◎×]+/gu;
 const DIGIT = /\p{N}/u;
@@ -40,25 +46,29 @@ function fold(text: string): string {
     .replace(/[\u0300-\u036f]/g, '')
     .normalize('NFC')
     .toLowerCase()
-    .replace(/['’.]/g, '')
     .replace(IGNORED_SYMBOLS, ' ')
     .trim();
+}
+
+function foldJoined(text: string): string {
+  return fold(text.replace(JOINING_PUNCTUATION, ''));
 }
 
 function splitWords(folded: string): string[] {
   return folded ? folded.split(' ') : [];
 }
 
-function foldText({ label, keywords = '', description = '' }: SearchText): FoldedText {
-  const foldedLabel = fold(label);
-  const foldedKeywords = fold(keywords);
+/** People type "Mr. C.B." as both "mr cb" and "mr c b", so a name with such marks has two forms. */
+function foldForms(text: string): FoldedForm[] {
+  const forms = new Set([foldJoined(text), fold(text)]);
+  return Array.from(forms, (form) => ({ text: form, words: splitWords(form) }));
+}
 
+function foldText({ label, keywords = '', description = '' }: SearchText): FoldedText {
   return {
-    label: foldedLabel,
-    labelWords: splitWords(foldedLabel),
-    keywords: foldedKeywords,
-    keywordWords: splitWords(foldedKeywords),
-    description: fold(description)
+    labels: foldForms(label),
+    keywords: foldForms(keywords),
+    description: foldJoined(description)
   };
 }
 
@@ -71,23 +81,35 @@ function keywordMatches(keyword: string, queryWord: string): boolean {
   return queryWord.length < 2 ? keyword === queryWord : keyword.startsWith(queryWord);
 }
 
-function literalRank(text: FoldedText, query: string, queryWords: string[]): number | null {
-  if (text.label === query) return LITERAL_RANK.exactLabel;
-  if (text.label.startsWith(query)) return LITERAL_RANK.labelStart;
-  if (text.label.includes(` ${query}`)) return LITERAL_RANK.labelWordStart;
-  if (text.label.includes(query)) return LITERAL_RANK.insideLabel;
+function phraseRank(label: string, query: string): number {
+  if (label === query) return LITERAL_RANK.exactLabel;
+  if (label.startsWith(`${query} `)) return LITERAL_RANK.wholeWordsAtLabelStart;
+  if (`${label} `.includes(` ${query} `)) return LITERAL_RANK.wholeWords;
+  if (label.startsWith(query)) return LITERAL_RANK.labelStart;
+  if (label.includes(` ${query}`)) return LITERAL_RANK.wordStart;
+  return label.includes(query) ? LITERAL_RANK.insideLabel : Infinity;
+}
+
+function literalRank(
+  { labels, keywords, description }: FoldedText,
+  query: string,
+  queryWords: string[]
+): number | null {
+  const bestPhraseRank = Math.min(...labels.map((label) => phraseRank(label.text, query)));
+  if (bestPhraseRank !== Infinity) return bestPhraseRank;
 
   const inLabel = (queryWord: string) =>
-    text.labelWords.some((word) => wordContains(word, queryWord));
+    labels.some(({ words }) => words.some((word) => wordContains(word, queryWord)));
   if (queryWords.every(inLabel)) return LITERAL_RANK.labelWords;
 
   const inKeywords = (queryWord: string) =>
-    text.keywordWords.some((keyword) => keywordMatches(keyword, queryWord));
+    keywords.some(({ words }) => words.some((keyword) => keywordMatches(keyword, queryWord)));
   if (queryWords.every((queryWord) => inLabel(queryWord) || inKeywords(queryWord))) {
     return LITERAL_RANK.labelAndKeywordWords;
   }
 
-  const inOtherText = text.keywords.includes(query) || text.description.includes(query);
+  const inOtherText =
+    keywords.some((keyword) => keyword.text.includes(query)) || description.includes(query);
   return inOtherText ? LITERAL_RANK.otherText : null;
 }
 
@@ -133,29 +155,39 @@ function typoCount(queryWord: string, word: string): number {
  * Counts the pieces of an abbreviation such as "golshi" for "Gold Ship", or returns `Infinity`.
  * Every word it uses must match from its first letter, so scattered letters do not count.
  */
-function abbreviationPieces(letters: string, words: string[], firstWord = 0): number {
-  if (!letters) return 0;
+function abbreviationPieces(letters: string, words: string[]): number {
+  // Repeated words would otherwise revisit the same remaining letters exponentially often.
+  const solved = new Map<string, number>();
 
-  let fewest = Infinity;
-  for (let index = firstWord; index < words.length; index++) {
-    const word = words[index]!;
-    if (word[0] !== letters[0]) continue;
+  function fewestPieces(firstLetter: number, firstWord: number): number {
+    if (firstLetter === letters.length) return 0;
 
-    let pieces = 0;
-    let lastPosition = -2;
-    for (let used = 0; used < letters.length; used++) {
-      const position = word.indexOf(letters[used]!, Math.max(lastPosition + 1, 0));
-      if (position < 0) break;
+    const key = `${firstLetter}:${firstWord}`;
+    const known = solved.get(key);
+    if (known !== undefined) return known;
 
-      if (position !== lastPosition + 1) pieces++;
-      lastPosition = position;
+    let fewest = Infinity;
+    for (let index = firstWord; index < words.length; index++) {
+      const word = words[index]!;
+      if (word[0] !== letters[firstLetter]) continue;
 
-      const remaining = letters.slice(used + 1);
-      fewest = Math.min(fewest, pieces + abbreviationPieces(remaining, words, index + 1));
+      let pieces = 0;
+      let lastPosition = -2;
+      for (let letter = firstLetter; letter < letters.length; letter++) {
+        const position = word.indexOf(letters[letter]!, Math.max(lastPosition + 1, 0));
+        if (position < 0) break;
+
+        if (position !== lastPosition + 1) pieces++;
+        lastPosition = position;
+        fewest = Math.min(fewest, pieces + fewestPieces(letter + 1, index + 1));
+      }
     }
+
+    solved.set(key, fewest);
+    return fewest;
   }
 
-  return fewest;
+  return fewestPieces(0, 0);
 }
 
 function fuzzyWordRank(queryWord: string, labelWords: string[]): number {
@@ -165,21 +197,24 @@ function fuzzyWordRank(queryWord: string, labelWords: string[]): number {
 
   const limit = allowedTypos(queryWord);
   if (limit > 0) {
-    const typos = Math.min(...labelWords.map((word) => typoCount(queryWord, word)));
+    const comparableWords = labelWords.filter((word) => queryWord.length - word.length <= limit);
+    const typos = Math.min(...comparableWords.map((word) => typoCount(queryWord, word)));
     if (typos <= limit) return typos;
   }
 
   return abbreviationPieces(queryWord, labelWords);
 }
 
-function fuzzyRank(text: FoldedText, queryWords: string[]): number | null {
-  let rank = 0;
-  for (const queryWord of queryWords) {
-    rank += fuzzyWordRank(queryWord, text.labelWords);
-    if (rank === Infinity) return null;
-  }
+function fuzzyRank({ labels }: FoldedText, queryWords: string[]): number | null {
+  const ranks = labels.map(({ words }) =>
+    queryWords.reduce((rank, queryWord) => rank + fuzzyWordRank(queryWord, words), 0)
+  );
+  const best = Math.min(...ranks);
+  return best === Infinity ? null : best;
+}
 
-  return rank;
+function containsSymbols({ label, keywords, description }: SearchText, symbols: string): boolean {
+  return [label, keywords, description].some((text) => text?.includes(symbols));
 }
 
 function rankItems<T>(
@@ -187,8 +222,13 @@ function rankItems<T>(
   query: string,
   getText: (item: T) => SearchText
 ): RankedItem<T>[] {
-  const foldedQuery = fold(query);
-  if (!foldedQuery) return Array.from(items, (item) => ({ item, rank: 0 }));
+  const foldedQuery = foldJoined(query);
+  if (!foldedQuery) {
+    const symbols = query.trim();
+    return Array.from(items)
+      .filter((item) => !symbols || containsSymbols(getText(item), symbols))
+      .map((item) => ({ item, rank: 0 }));
+  }
 
   const queryWords = splitWords(foldedQuery);
   const candidates = Array.from(items, (item) => ({ item, text: foldText(getText(item)) }));

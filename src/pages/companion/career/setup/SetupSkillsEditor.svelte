@@ -232,18 +232,12 @@
     const out: ComboboxOption[] = [];
     for (const skill of skillCatalog.values()) {
       if (!skill.name || skill.unique) continue;
-      if (
-        coreSet.has(skill.skill_id) ||
-        bonusSet.has(skill.skill_id) ||
-        blockSet.has(skill.skill_id)
-      ) {
-        continue;
-      }
       out.push({
         value: String(skill.skill_id),
         label: skill.name,
         keywords: skillSearchKeywords(skill, skillCatalog),
-        image: skillIcon(skill.icon)
+        image: skillIcon(skill.icon),
+        hidden: bucketOf(skill.skill_id) !== null
       });
     }
     return out.sort((a, b) => a.label.localeCompare(b.label));

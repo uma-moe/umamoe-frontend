@@ -50,6 +50,40 @@ describe('fuzzySearch', () => {
     expect(search('lets pump')).toEqual(["Let's Pump Some Iron!"]);
   });
 
+  it.each(['mr c b', 'mr cb', 'Mr. C.B.', 'c b'])(
+    'finds spaced and joined initials for "%s"',
+    (query) => {
+      const cards = [{ label: 'Mejiro Ryan' }, { label: 'Mr. C.B.' }];
+
+      const matches = fuzzySearch(cards, query, (card) => card);
+
+      expect(matches).toEqual([{ label: 'Mr. C.B.' }]);
+    }
+  );
+
+  it('ranks a whole word above names that only start with it', () => {
+    const names = [{ label: 'Stamina to Spare' }, { label: 'Burning Spirit STA' }];
+
+    const matches = fuzzySearch(names, 'sta', (name) => name);
+
+    expect(matches[0]?.label).toBe('Burning Spirit STA');
+  });
+
+  it('matches a query of only symbols exactly', () => {
+    expect(search('!')).toEqual(["Let's Pump Some Iron!"]);
+    expect(search('☆')).toEqual([]);
+  });
+
+  it('stays fast on repeated words', () => {
+    const repeated = [{ label: 'sea '.repeat(30) }];
+
+    const startedAt = performance.now();
+    const matches = fuzzySearch(repeated, 'ssssssssssssssssq', (item) => item);
+
+    expect(matches).toEqual([]);
+    expect(performance.now() - startedAt).toBeLessThan(500);
+  });
+
   it('matches descriptions only as a phrase', () => {
     expect(search('late in a corner')).toEqual(["Let's Pump Some Iron!"]);
     expect(search('gain corner')).toEqual([]);

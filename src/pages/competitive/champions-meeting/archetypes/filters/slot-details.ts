@@ -622,9 +622,7 @@ export function buildSkillPickerOptions(
   return [...skills.values()]
     .filter(
       (skill) =>
-        skill.name.trim().length > 0 &&
-        (!filterReleased || releasedIds!.has(skill.skill_id)) &&
-        !selectedIds.has(skill.skill_id)
+        skill.name.trim().length > 0 && (!filterReleased || releasedIds!.has(skill.skill_id))
     )
     .sort((a, b) => a.name.localeCompare(b.name) || a.skill_id - b.skill_id)
     .map((skill) => {
@@ -635,7 +633,8 @@ export function buildSkillPickerOptions(
         keywords: [skillSearchKeywords(skill, skills), inherited ? 'inherited' : '']
           .filter(Boolean)
           .join(' '),
-        image: skillIcon(skill.icon)
+        image: skillIcon(skill.icon),
+        hidden: selectedIds.has(skill.skill_id)
       };
     });
 }
@@ -649,22 +648,21 @@ export function buildSupportPickerOptions(
   const released = releasedSupportCards(cards);
   const pool = released.length > 0 ? released : [...cards];
 
-  return pool
-    .filter((card) => !selectedIds.has(Number(card.id)))
-    .map((card) => {
-      const display = supportCardDisplay(card);
-      const rarityLabel =
-        card.rarity === 3 ? 'SSR' : card.rarity === 2 ? 'SR' : card.rarity === 1 ? 'R' : '';
-      const typeLabel = supportTypeName(card.type);
-      const titleSuffix =
-        display.title && display.title !== display.character ? ` ${display.title}` : '';
-      const meta = [rarityLabel, typeLabel].filter(Boolean).join(' ');
+  return pool.map((card) => {
+    const display = supportCardDisplay(card);
+    const rarityLabel =
+      card.rarity === 3 ? 'SSR' : card.rarity === 2 ? 'SR' : card.rarity === 1 ? 'R' : '';
+    const typeLabel = supportTypeName(card.type);
+    const titleSuffix =
+      display.title && display.title !== display.character ? ` ${display.title}` : '';
+    const meta = [rarityLabel, typeLabel].filter(Boolean).join(' ');
 
-      return {
-        value: card.id,
-        label: `${display.character}${titleSuffix}${meta ? ` (${meta})` : ''}`,
-        keywords: `${display.searchText} ${rarityLabel} ${typeLabel}`,
-        image: supportCardHalf(card.id)
-      };
-    });
+    return {
+      value: card.id,
+      label: `${display.character}${titleSuffix}${meta ? ` (${meta})` : ''}`,
+      keywords: `${display.searchText} ${rarityLabel} ${typeLabel}`,
+      image: supportCardHalf(card.id),
+      hidden: selectedIds.has(Number(card.id))
+    };
+  });
 }

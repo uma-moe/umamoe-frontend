@@ -97,14 +97,14 @@
       .filter(
         (skill) =>
           (releasedIds.size === 0 || releasedIds.has(skill.skill_id)) &&
-          selectableOwnedSkill(skill, cardId) &&
-          !skills.some((picked) => picked.skillId === skill.skill_id)
+          selectableOwnedSkill(skill, cardId)
       )
       .map((skill) => ({
         value: String(skill.skill_id),
         label: skill.name,
         keywords: skillSearchKeywords(skill, skillLookup),
-        image: skillIcon(skill.icon)
+        image: skillIcon(skill.icon),
+        hidden: skills.some((picked) => picked.skillId === skill.skill_id)
       }))
   );
 
