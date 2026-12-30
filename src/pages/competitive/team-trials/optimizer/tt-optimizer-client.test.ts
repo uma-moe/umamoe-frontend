@@ -323,6 +323,36 @@ describe('tt-optimizer-client', () => {
     expect(attempts).toBe(3);
   });
 
+  it('explains that evaluation is unavailable when the endpoint returns 404', async () => {
+    const veteran = makeManyVeterans()[0]!;
+    const plan = prepareEvaluationPlan({ veterans: [veteran], lineup: createEmptyLineup('empty') });
+    const client = createTtOptimizerClient(async () => {
+      throw new HttpError(
+        404,
+        'Not Found',
+        '/api/sim/tt-evaluate',
+        null,
+        new Response(null, { status: 404 })
+      );
+    });
+
+    const evaluation = client.evaluateCategories({
+      plan,
+      settings: {
+        simulationsPerCandidate: 150,
+        supportCardBonus: 0,
+        selfEvaluate: 0,
+        opponentEvaluate: 0
+      },
+      cache: new TtEvaluationCache()
+    });
+
+    await expect(evaluation).rejects.toMatchObject({
+      message: 'Roster evaluation is not available yet.',
+      status: 404
+    });
+  });
+
   it('restricts default eligibility to A/S aptitude and evaluates multi-category rosters in sequential batches', async () => {
     const sprintA = candidateFromRawRecord(
       {
