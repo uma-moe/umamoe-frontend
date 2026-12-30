@@ -1,4 +1,5 @@
 import type { ProfileVeteran, SuccessionChara } from '@/pages/profile/profile-repository';
+import type { TrainerRanking } from '@/pages/clubs/community-types';
 import { RequestCache } from '@/services/cache/request-cache';
 import { appHttp } from '@/services/http/app-http';
 
@@ -31,11 +32,11 @@ export function rankedUmaVeteran(raw: RawRankedUma): ProfileVeteran {
 }
 
 export const rankedUmaRepository = {
-  load(viewerId: number, cardId: number): Promise<ProfileVeteran> {
-    return cache.get(`ranked-uma:${viewerId}:${cardId}`, fiveMinutes, async () =>
-      rankedUmaVeteran(
-        await appHttp.request<RawRankedUma>(`/api/v4/rankings/umas/${viewerId}/${cardId}`)
-      )
+  load({ key, viewerId, cardId, anonymousId }: TrainerRanking): Promise<ProfileVeteran> {
+    const path = anonymousId ? `anonymous/${anonymousId}` : `${viewerId}/${cardId}`;
+
+    return cache.get(`ranked-uma:${key}`, fiveMinutes, async () =>
+      rankedUmaVeteran(await appHttp.request<RawRankedUma>(`/api/v4/rankings/umas/${path}`))
     );
   }
 };

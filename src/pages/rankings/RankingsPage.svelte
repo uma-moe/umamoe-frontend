@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { trainerDisplayName } from '@/lib/profile/trainer-name';
   import { recordsAccess } from '@/services/auth/auth-state';
   import RankingsNavigation from './RankingsNavigation.svelte';
   import ContentAd from '@/layouts/ads/ContentAd.svelte';
@@ -46,7 +45,7 @@
   let characters = $state.raw(new Map<number, CharacterData>());
   let charactersError = $state('');
   let skillCatalog = $state.raw(new Map<number, SkillData>());
-  let openingViewerId = $state<number>();
+  let openingKey = $state<string>();
   let failedUma = $state<TrainerRanking>();
   let openedUma = $state.raw<ProfileVeteran>();
   let openedUmaAffinity = $state.raw<PlannerAffinity>();
@@ -103,13 +102,11 @@
   }
 
   async function openUma(entry: TrainerRanking): Promise<void> {
-    if (entry.cardId === undefined) return;
-
-    openingViewerId = entry.viewerId;
+    openingKey = entry.key;
     failedUma = undefined;
     try {
       const [uma, , , training, dialog] = await Promise.all([
-        rankedUmaRepository.load(entry.viewerId, entry.cardId),
+        rankedUmaRepository.load(entry),
         loadSkillCatalog(),
         loadFactors(),
         import('./ranked-uma-affinity'),
@@ -118,15 +115,15 @@
       const affinity = await training.loadTrainingAffinity(uma);
 
       // Another row or another tab may have been picked while this one loaded.
-      if (openingViewerId !== entry.viewerId) return;
+      if (openingKey !== entry.key) return;
       UmaDialog = dialog.default;
       openedUma = uma;
       openedUmaAffinity = affinity;
       umaDialogOpen = true;
     } catch {
-      if (openingViewerId === entry.viewerId) failedUma = entry;
+      if (openingKey === entry.key) failedUma = entry;
     } finally {
-      if (openingViewerId === entry.viewerId) openingViewerId = undefined;
+      if (openingKey === entry.key) openingKey = undefined;
     }
   }
 
@@ -141,7 +138,7 @@
     loading = true;
     error = '';
     result = undefined;
-    openingViewerId = undefined;
+    openingKey = undefined;
     failedUma = undefined;
     try {
       const loaded = await communityRepository.rankings(
@@ -421,20 +418,20 @@
                 entry.circleName,
                 ...entry.stats.map((stat) => stat.value)
               ].join(' '),
-            key: (entry) => entry.viewerId,
+            key: (entry) => entry.key,
             estimate: 46,
             onrange: (range) => (virtualRange = range)
           }}
           class="leaderboard"
           aria-label="Trainer ranking results"
         >
-          {#each result.items.slice(virtualRange.start, virtualRange.end) as entry, localIndex (entry.viewerId)}
+          {#each result.items.slice(virtualRange.start, virtualRange.end) as entry, localIndex (entry.key)}
             {@const index = virtualRange.start + localIndex}
             <div data-virtual-index={index}>
               <LeaderboardRow
                 {sharedHeadings}
                 rank={entry.rank}
-                name={trainerDisplayName(entry.name, entry.viewerId)}
+                name={entry.name}
                 group={entry.circleId ? entry.circleName || 'Club' : undefined}
                 groupHref={entry.circleId ? `/circles/${entry.circleId}` : undefined}
                 uma={entry.cardId ? rankedUma(entry.cardId) : undefined}
@@ -442,7 +439,7 @@
                 onclick={entry.cardId && entry.hasUmaDetails
                   ? () => void openUma(entry)
                   : undefined}
-                opening={openingViewerId === entry.viewerId}
+                opening={openingKey === entry.key}
               />
               {#if index % 20 === 19 && index < result.items.length - 1 && index < 60}
                 <ContentAd
