@@ -1,4 +1,5 @@
 import { idbRequest, transactionComplete } from '@/lib/indexed-db';
+import { openTab } from '@/services/umapyon/umapyon-bridge';
 import type { MonteCarloGateOrder } from './requests/race-sim-request';
 import type { RaceType } from './requests/stamina-request';
 import type { MonteCarloResult } from './simulator-repository';
@@ -85,7 +86,7 @@ export const SIMULATOR_HANDOFF_PARAMETER = 'handoff';
  * is awaited, so the browser counts it as the reader's own.
  */
 export async function openSimulatorHandoff(handoff: SimulatorHandoff): Promise<void> {
-  const tab = window.open('', '_blank');
+  const tab = openTab();
   if (tab) {
     tab.document.title = 'Opening the race simulator…';
   }

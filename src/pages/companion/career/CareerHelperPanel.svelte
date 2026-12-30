@@ -252,7 +252,8 @@
   import CareerSparkReadiness from './panel/CareerSparkReadiness.svelte';
   import CareerTurnFooter from './panel/CareerTurnFooter.svelte';
   import CareerActiveSetupStrip from './panel/CareerActiveSetupStrip.svelte';
-  import { isUmapyonWebview, openWithoutTab } from '@/services/umapyon/umapyon-webview';
+  import { openTab, openWithoutTab } from '@/services/umapyon/umapyon-bridge';
+  import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
   interface Props {
     session: CompanionBridgeSession;
@@ -2226,7 +2227,7 @@
     optimizerBusy = true;
     actionError = '';
     actionFeedback = '';
-    const tab = window.open('', '_blank');
+    const tab = openTab();
     try {
       const path = await buildCareerOptimizerUrl(career);
       const url = new URL(path, window.location.origin).href;

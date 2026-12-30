@@ -55,7 +55,7 @@ describe('Umapyon webview login', () => {
 
   it('finishes login with the token from the umapyon:login event', async () => {
     const finishLogin = vi.fn(async () => undefined);
-    const stop = listenForUmapyonLogin(finishLogin);
+    const stop = listenForUmapyonLogin(finishLogin, vi.fn());
 
     dispatchLogin({ token: 'session-token' });
     await vi.waitFor(() => expect(get(umapyonLoginStatus)).toEqual({ kind: 'idle' }));
@@ -66,7 +66,7 @@ describe('Umapyon webview login', () => {
 
   it('ignores events without a token and stops listening when cleaned up', () => {
     const finishLogin = vi.fn(async () => undefined);
-    const stop = listenForUmapyonLogin(finishLogin);
+    const stop = listenForUmapyonLogin(finishLogin, vi.fn());
 
     dispatchLogin({});
     dispatchLogin({ token: '' });
@@ -76,15 +76,29 @@ describe('Umapyon webview login', () => {
     expect(finishLogin).not.toHaveBeenCalled();
   });
 
+  it('reports a cancelled sign-in while the page waits for one', () => {
+    const stop = listenForUmapyonLogin(vi.fn(), vi.fn());
+
+    dispatchLogin({ error: 'failed' });
+    expect(get(umapyonLoginStatus)).toEqual({ kind: 'idle' });
+
+    umapyonLoginStatus.set({ kind: 'waiting' });
+    dispatchLogin({ error: 'failed' });
+    expect(get(umapyonLoginStatus)).toMatchObject({ kind: 'failed' });
+    stop();
+  });
+
   it('reports a failed session check', async () => {
+    const showFailure = vi.fn();
     const stop = listenForUmapyonLogin(async () => {
       throw new Error('Session expired.');
-    });
+    }, showFailure);
 
     dispatchLogin({ token: 'session-token' });
     await vi.waitFor(() =>
       expect(get(umapyonLoginStatus)).toEqual({ kind: 'failed', message: 'Session expired.' })
     );
+    expect(showFailure).toHaveBeenCalledOnce();
     stop();
   });
 });

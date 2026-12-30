@@ -1,6 +1,6 @@
 <script lang="ts">
   import { trainerDisplayName } from '@/lib/profile/trainer-name';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
@@ -73,6 +73,9 @@
     }
     void loadDevAccounts(trimmed);
   }
+
+  // A sign-in left behind must not greet the next visit to this page.
+  onDestroy(() => umapyonLoginStatus.set({ kind: 'idle' }));
 
   onMount(() => {
     if (!import.meta.env.DEV) return;

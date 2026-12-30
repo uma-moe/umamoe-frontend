@@ -27,9 +27,7 @@
   import { browserProofPort } from '@/services/http/browser-proof';
   import type { ShellDecorationTargets } from './christmas/decorate-shell';
   import { syncAdPlaceholders } from '@/services/ads/ad-placeholders';
-  import { openSiteLinksOutside, umapyonBridge } from '@/services/umapyon/umapyon-webview';
-  import { listenForUmapyonLogin } from '@/services/auth/umapyon-login';
-  import { finishLogin } from '@/pages/auth/finish-login';
+  import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
   interface Props {
     children: Snippet;
@@ -247,15 +245,8 @@
   }
 
   onMount(() => {
-    const bridge = umapyonBridge();
-    if (!bridge) return;
-    const stopLogin = listenForUmapyonLogin(finishLogin);
-    const stopLinks = openSiteLinksOutside(bridge);
-
-    return () => {
-      stopLogin();
-      stopLinks();
-    };
+    if (isUmapyonWebview())
+      void import('./umapyon-window').then((window) => window.startUmapyonWindow());
   });
 
   onMount(() => {

@@ -260,7 +260,9 @@ describe('Companion Document PiP and capability gating integration', () => {
     );
     expect(pageSource).toContain('isCompanionPipMode');
     expect(pageSource).toContain('isDocumentPipSupported');
-    expect(pageSource).toContain('!isPipWindow && isDocumentPipSupported()');
+    expect(pageSource).toMatch(
+      /!isPipWindow &&\s+!isUmapyonWebview\(\) &&\s+isDocumentPipSupported\(\)/
+    );
     expect(pageSource).toContain('pipOpening');
     expect(pageSource).toContain('pipFloating');
     expect(pageSource).toContain('session.pause()');

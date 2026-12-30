@@ -119,7 +119,7 @@
   import SetupTraineeField from './SetupTraineeField.svelte';
   import SetupTraineeStep from './SetupTraineeStep.svelte';
   import './career-setup-binder.css';
-  import { openWithoutTab } from '@/services/umapyon/umapyon-webview';
+  import { openTab, openWithoutTab } from '@/services/umapyon/umapyon-bridge';
 
   interface Props {
     accountId: string;
@@ -881,7 +881,7 @@
     if (!workingUma.cardId || !workingUma.statTargets || pricingBusy) return;
     pricingBusy = true;
     umaError = '';
-    const tab = window.open('', '_blank');
+    const tab = openTab();
     try {
       const path = await buildDraftOptimizerPath({
         cardId: workingUma.cardId,

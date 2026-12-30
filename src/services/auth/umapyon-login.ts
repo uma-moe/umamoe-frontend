@@ -1,5 +1,5 @@
-import { writable } from 'svelte/store';
-import type { UmapyonBridge } from '@/services/umapyon/umapyon-webview';
+import { get, writable } from 'svelte/store';
+import type { UmapyonBridge } from '@/services/umapyon/umapyon-bridge';
 import { authRepository } from './auth-repository';
 
 export type UmapyonLoginStatus =
@@ -21,6 +21,7 @@ export async function beginUmapyonLogin(
   provider: 'google' | 'discord',
   bridge: UmapyonBridge
 ): Promise<void> {
+  umapyonLoginStatus.set({ kind: 'idle' });
   const nonce = createLoginNonce();
   const response = await authRepository.login(provider, { port: bridge.port, nonce });
 
@@ -36,11 +37,21 @@ function tokenFromLoginEvent(event: Event): string | null {
   return typeof detail.token === 'string' && detail.token !== '' ? detail.token : null;
 }
 
-// Umapyon dispatches `umapyon:login` once the system browser hands the token back.
-export function listenForUmapyonLogin(finishLogin: (token: string) => Promise<void>): () => void {
+// Umapyon dispatches `umapyon:login` once the system browser hands the token back, or without one after a failure.
+export function listenForUmapyonLogin(
+  finishLogin: (token: string) => Promise<void>,
+  showFailure: () => void
+): () => void {
   async function onLogin(event: Event) {
     const token = tokenFromLoginEvent(event);
-    if (token === null) return;
+    if (token === null) {
+      if (get(umapyonLoginStatus).kind === 'waiting')
+        umapyonLoginStatus.set({
+          kind: 'failed',
+          message: 'The sign-in was cancelled or did not work. Try again.'
+        });
+      return;
+    }
 
     umapyonLoginStatus.set({ kind: 'finishing' });
     try {
@@ -50,6 +61,7 @@ export function listenForUmapyonLogin(finishLogin: (token: string) => Promise<vo
       const message =
         reason instanceof Error ? reason.message : 'The session could not be verified.';
       umapyonLoginStatus.set({ kind: 'failed', message });
+      showFailure();
     }
   }
 

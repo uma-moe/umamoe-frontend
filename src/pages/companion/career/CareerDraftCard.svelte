@@ -12,7 +12,7 @@
   import type { CareerDraftRecommendation } from './career-draft-repository';
   import { CAREER_PLAN_STYLE_OPTIONS } from './career-plan-repository';
   import CareerParentRanking from './CareerParentRanking.svelte';
-  import { openWithoutTab } from '@/services/umapyon/umapyon-webview';
+  import { openTab, openWithoutTab } from '@/services/umapyon/umapyon-bridge';
 
   interface Props {
     accountId: string;
@@ -59,7 +59,7 @@
     if (pricingBusy) return;
     pricingBusy = true;
     pricingError = '';
-    const tab = window.open('', '_blank');
+    const tab = openTab();
     try {
       const path = await buildDraftOptimizerPath({
         cardId: draft.card_id,

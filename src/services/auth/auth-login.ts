@@ -4,7 +4,8 @@ import { authRepository } from './auth-repository';
 import { clearAuthToken, setAuthToken } from './auth-token';
 import type { AuthUser } from './auth-types';
 import { HttpError } from '@/services/http/http-client';
-import { homePath, umapyonBridge } from '@/services/umapyon/umapyon-webview';
+import { umapyonBridge } from '@/services/umapyon/umapyon-bridge';
+import { homePath } from '@/services/umapyon/umapyon-webview';
 import { beginUmapyonLogin } from './umapyon-login';
 
 const SAFE_RETURN_PATHS = new Set([
