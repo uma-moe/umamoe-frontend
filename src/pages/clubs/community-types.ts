@@ -34,7 +34,12 @@ export interface ClubQuery {
 export type RankingTab = 'monthly' | 'alltime' | 'gains' | 'umas';
 
 export interface TrainerRanking {
-  viewerId: number;
+  /** Unique on its page. A trainer can have several rows on the uma rating board. */
+  key: string;
+  /** Missing when the trainer stays anonymous. */
+  viewerId?: number;
+  /** Opens the uma of an anonymous trainer. */
+  anonymousId?: string;
   name: string;
   circleId?: number;
   circleName?: string;
@@ -51,7 +56,7 @@ export interface TrainerRanking {
     positive?: boolean;
     rankScore?: number;
   }>;
-  /** False when the trainer hides her details or they could not be read. */
+  /** False when her details could not be read. */
   hasUmaDetails?: boolean;
   /** Skill points her learned skills cost without discounts. */
   effectiveSp?: number;
@@ -67,7 +72,7 @@ export interface RankingQuery {
   month?: number;
   year?: number;
   sortBy?: string;
-  /** Uma rating board of one outfit. Without it, each trainer's best uma. */
+  /** Uma rating board of one outfit. Without it, every uma. */
   cardId?: number;
 }
 

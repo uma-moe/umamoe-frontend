@@ -184,10 +184,12 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await page.route('**/api/v4/rankings/umas?*', (route) => {
     const cardId = Number(new URL(route.request().url()).searchParams.get('card_id'));
     const rankings = Array.from({ length: 12 }, (_, index) => ({
-      viewer_id: 100000000001 + index,
-      trainer_name: `Rated Trainer ${index + 1}`,
-      circle_id: index % 3 ? 7 : null,
-      circle_name: index % 3 ? 'Team Sirius' : null,
+      // The first trainer returns with a second uma, and the third stays anonymous.
+      viewer_id: index === 2 ? null : 100000000001 + (index === 1 && !cardId ? 0 : index),
+      anonymous_id: index === 2 ? 'a1b2c3' : null,
+      trainer_name: index === 2 ? null : `Rated Trainer ${index === 1 ? 1 : index + 1}`,
+      circle_id: index % 3 === 1 ? 7 : null,
+      circle_name: index % 3 === 1 ? 'Team Sirius' : null,
       rank: index + 1,
       card_id: cardId || [100101, 100201, 100301][index % 3],
       rank_score: 23_410 - index * 137,
@@ -207,6 +209,10 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   let detailsFail = true;
   await page.route('**/api/v4/rankings/umas/100000000001/100101', (route) =>
     detailsFail ? route.fulfill({ status: 404, json: {} }) : route.fulfill({ json: rankedUma })
+  );
+
+  await page.route('**/api/v4/rankings/umas/anonymous/a1b2c3', (route) =>
+    route.fulfill({ json: { ...rankedUma, trained_chara_id: 0 } })
   );
 
   await page.goto('/rankings');
@@ -276,6 +282,15 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(details).toHaveCount(0);
   await expect(page.locator('.leader-row').nth(5).getByRole('button')).toHaveCount(0);
+
+  await expect(page.locator('.leader-row').nth(1).locator('.identity strong')).toHaveText(
+    'Rated Trainer 1'
+  );
+  const anonymousRow = page.locator('.leader-row').nth(2);
+  await expect(anonymousRow.locator('.identity')).toHaveText('Anonymous');
+  await anonymousRow.getByRole('button', { name: /of Anonymous$/ }).click();
+  await expect(details.getByText('Learned skills 3')).toBeVisible();
+  await page.keyboard.press('Escape');
 
   const sortRequest = page.waitForRequest((request) => request.url().includes('sort_by=stamina'));
   await page.locator('#ranking-uma-sort').click();

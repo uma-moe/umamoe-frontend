@@ -8,7 +8,7 @@
   import type { CharacterData } from '@/lib/game-data/characters';
 
   interface Props {
-    /** The ranked outfit, or none for every trainer's best uma. */
+    /** The ranked outfit, or none for every uma. */
     cardId: number | undefined;
     characters: Map<number, CharacterData>;
     error: string;
