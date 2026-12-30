@@ -106,6 +106,7 @@
     TIME_OPTIONS,
     WEATHER_OPTIONS
   } from '@/pages/simulator/simulator-session.svelte';
+  import { openWithoutTab } from '@/services/umapyon/umapyon-webview';
 
   type FinishBuildPurpose = 'parent' | 'ace';
   type TeamTrialsGoal = OptimizeTtGoal;
@@ -961,7 +962,7 @@
       });
       const url = new URL(path, window.location.origin).href;
       if (tab) tab.location.replace(url);
-      else window.location.assign(url);
+      else openWithoutTab(url);
     } catch {
       tab?.close();
     } finally {

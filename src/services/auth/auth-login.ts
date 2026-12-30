@@ -4,6 +4,8 @@ import { authRepository } from './auth-repository';
 import { clearAuthToken, setAuthToken } from './auth-token';
 import type { AuthUser } from './auth-types';
 import { HttpError } from '@/services/http/http-client';
+import { homePath, umapyonBridge } from '@/services/umapyon/umapyon-webview';
+import { beginUmapyonLogin } from './umapyon-login';
 
 const SAFE_RETURN_PATHS = new Set([
   '/logs',
@@ -40,8 +42,7 @@ export function safeAuthReturnTo(raw: string | null): string | null {
   return SAFE_RETURN_PATHS.has(raw) ? raw : null;
 }
 
-export async function beginLogin(provider: 'google' | 'discord'): Promise<void> {
-  const response = await authRepository.login(provider);
+function rememberAuthReturnTo(): void {
   try {
     const returnTo = safeAuthReturnTo(new URLSearchParams(window.location.search).get('returnTo'));
     if (returnTo) sessionStorage.setItem('auth_return_to', returnTo);
@@ -49,7 +50,29 @@ export async function beginLogin(provider: 'google' | 'discord'): Promise<void> 
   } catch {
     // Sign-in still works when the browser blocks session storage.
   }
+}
 
+// Reads and clears the page saved by beginLogin.
+export function takeAuthReturnTo(): string {
+  try {
+    const returnTo = safeAuthReturnTo(sessionStorage.getItem('auth_return_to'));
+    sessionStorage.removeItem('auth_return_to');
+    return returnTo ?? homePath();
+  } catch {
+    return homePath();
+  }
+}
+
+export async function beginLogin(provider: 'google' | 'discord'): Promise<void> {
+  const bridge = umapyonBridge();
+  if (bridge) {
+    rememberAuthReturnTo();
+    await beginUmapyonLogin(provider, bridge);
+    return;
+  }
+
+  const response = await authRepository.login(provider);
+  rememberAuthReturnTo();
   window.location.assign(response.url);
 }
 

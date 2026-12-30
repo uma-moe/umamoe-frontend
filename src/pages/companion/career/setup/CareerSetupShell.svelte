@@ -119,6 +119,7 @@
   import SetupTraineeField from './SetupTraineeField.svelte';
   import SetupTraineeStep from './SetupTraineeStep.svelte';
   import './career-setup-binder.css';
+  import { openWithoutTab } from '@/services/umapyon/umapyon-webview';
 
   interface Props {
     accountId: string;
@@ -901,7 +902,7 @@
       }
       const url = new URL(path, window.location.origin).href;
       if (tab) tab.location.replace(url);
-      else window.location.assign(url);
+      else openWithoutTab(url);
     } catch (reason: unknown) {
       tab?.close();
       umaError = reason instanceof Error ? reason.message : 'Could not open simulator.';

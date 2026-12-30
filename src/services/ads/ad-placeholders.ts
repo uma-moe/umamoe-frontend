@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import { runtimeConfig } from '@/services/runtime-config';
+import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
 export const AD_PLACEHOLDERS_STORAGE_KEY = 'umamoe-ad-placeholders-v1';
 
@@ -55,6 +56,7 @@ export function isAdPreviewRoute(): boolean {
 
 function syncDocumentAdClasses(placeholders: boolean): void {
   if (typeof document === 'undefined') return;
+  if (isUmapyonWebview()) return;
   if (placeholders || isAdPreviewRoute())
     document.documentElement.classList.remove('ads-collapsed');
 }

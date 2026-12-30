@@ -6,6 +6,7 @@ import { clearAuthToken, getAuthToken } from './auth-token';
 import type { AuthUser } from './auth-types';
 import { setAccountWorkspaces } from '@/lib/workspaces/workspace-state';
 import { HttpError } from '@/services/http/http-client';
+import { homePath } from '@/services/umapyon/umapyon-webview';
 
 export async function loadSignedInUser(): Promise<AuthUser> {
   const userRequest = authRepository.me();
@@ -40,5 +41,5 @@ export async function initializeAuth(): Promise<void> {
 export function logout(): void {
   authUser.set(null);
   clearAuthToken();
-  window.location.assign('/');
+  window.location.assign(homePath());
 }
