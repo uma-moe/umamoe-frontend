@@ -94,7 +94,7 @@
         >
           <Icon
             name="eye-off"
-            size={14}
+            size={16}
           />{name}
         </strong>
       {:else}
@@ -355,17 +355,10 @@
     white-space: nowrap;
   }
   .identity > .private {
-    max-width: 100%;
-    align-self: flex-start;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     gap: 6px;
-    padding: 3px 9px 3px 7px;
-    border: 1px dashed var(--color-text-subtle);
-    border-radius: 999px;
-    color: var(--color-text-subtle);
-    font-size: 0.8125rem;
-    font-weight: 500;
+    color: var(--color-text-muted);
   }
   .identity span {
     display: flex;
