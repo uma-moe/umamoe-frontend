@@ -1187,11 +1187,13 @@
           label="Include off-aptitude"
           bind:checked={includeOffAptitude}
         />
-        <Checkbox
-          id={`${controlId}-unique-styles`}
-          label="Unique styles"
-          bind:checked={preferUniqueStyles}
-        />
+        {#if evaluationEnabled}
+          <Checkbox
+            id={`${controlId}-unique-styles`}
+            label="Unique styles"
+            bind:checked={preferUniqueStyles}
+          />
+        {/if}
       </div>
     </div>
 

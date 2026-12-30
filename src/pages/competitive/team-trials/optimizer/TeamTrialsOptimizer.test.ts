@@ -31,6 +31,7 @@ describe('TeamTrialsOptimizer evaluation controls', () => {
 
     expect(screen.queryByRole('button', { name: /^Evaluate/ })).toBeNull();
     expect(screen.queryByLabelText('Simulations')).toBeNull();
+    expect(screen.queryByLabelText('Unique styles')).toBeNull();
     expect(screen.getByText('Roster evaluation is not available yet')).toBeTruthy();
   });
 
@@ -41,6 +42,7 @@ describe('TeamTrialsOptimizer evaluation controls', () => {
 
     expect(screen.getByRole('button', { name: 'Evaluate Roster' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Evaluate Sprint' })).toBeTruthy();
+    expect(screen.getByLabelText('Unique styles')).toBeTruthy();
     expect(screen.queryByText('Roster evaluation is not available yet')).toBeNull();
   });
 });
