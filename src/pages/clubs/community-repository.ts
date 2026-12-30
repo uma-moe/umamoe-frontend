@@ -278,7 +278,7 @@ export const communityRepository = {
           viewerId: entry.viewer_id ?? undefined,
           anonymousId: entry.anonymous_id ?? undefined,
           name: entry.anonymous_id
-            ? 'Anonymous'
+            ? 'Private profile'
             : trainerDisplayName(entry.trainer_name, entry.viewer_id),
           circleId: entry.circle_id ?? undefined,
           circleName: entry.circle_name ?? undefined,
