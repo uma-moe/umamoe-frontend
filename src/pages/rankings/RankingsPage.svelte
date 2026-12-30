@@ -374,6 +374,7 @@
           <LeaderboardRow
             rank={entry.rank}
             name={entry.name}
+            isPrivate={entry.anonymousId !== undefined}
             group={entry.circleId ? entry.circleName || 'Club' : undefined}
             groupHref={entry.circleId ? `/circles/${entry.circleId}` : undefined}
             uma={entry.cardId ? rankedUma(entry.cardId) : undefined}

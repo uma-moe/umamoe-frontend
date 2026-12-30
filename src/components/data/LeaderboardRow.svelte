@@ -26,6 +26,8 @@
   interface Props {
     rank: number;
     name: string;
+    /** Marks a trainer who hides their profile. `name` then says so instead of naming them. */
+    isPrivate?: boolean;
     group?: string;
     groupHref?: string;
     meta?: string;
@@ -42,6 +44,7 @@
   let {
     rank,
     name,
+    isPrivate = false,
     group,
     groupHref,
     meta,
@@ -79,6 +82,16 @@
     <div class="identity">
       {#if href}
         <a {href}>{name}</a>
+      {:else if isPrivate}
+        <strong
+          class="private"
+          title="This trainer keeps their profile private."
+        >
+          <Icon
+            name="eye-off"
+            size={14}
+          />{name}
+        </strong>
       {:else}
         <strong>{name}</strong>
       {/if}
@@ -357,6 +370,19 @@
     text-decoration: none;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .identity > .private {
+    max-width: 100%;
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px 3px 7px;
+    border: 1px dashed var(--color-text-subtle);
+    border-radius: 999px;
+    color: var(--color-text-subtle);
+    font-size: 0.8125rem;
+    font-weight: 500;
   }
   .identity span {
     display: flex;
