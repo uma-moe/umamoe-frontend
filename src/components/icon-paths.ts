@@ -122,6 +122,7 @@ export const iconPaths: Record<IconName, string[]> = {
   ],
   chart: ['M4 20V10', 'M10 20V4', 'M16 20v-7', 'M22 20H2'],
   lineage: ['M12 5v5', 'M6 14v-4h12v4', 'M3 14h6v6H3z', 'M15 14h6v6h-6z'],
+  'lineage-remove': ['M12 4v6', 'M6 14v-4h12v2', 'M3 14h6v6H3z', 'm15 14 6 6', 'm21 14-6 6'],
   tierlist: [
     'M8 3h8v5a4 4 0 0 1-8 0V3Z',
     'M8 5H4v2c0 3 2 5 5 5',

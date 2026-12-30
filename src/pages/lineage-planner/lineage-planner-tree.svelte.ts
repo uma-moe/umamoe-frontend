@@ -67,6 +67,14 @@ export class LineagePlannerTree {
     this.persist();
   }
 
+  /** Clears a slot and every ancestor below it while leaving sibling branches untouched. */
+  clearBranch(position: PlannerPosition): void {
+    const withoutDescendants = withoutPlannerDescendants(this.nodes, position);
+    this.nodes = { ...withoutDescendants, [position]: emptyPlannerNodes()[position] };
+
+    this.persist();
+  }
+
   restore(onwarning: (message: string) => void): void {
     const payload = restoredPlannerPayload(this.characters, this.#legacyCardIds, onwarning);
     if (payload) this.apply(payload);
