@@ -16,7 +16,8 @@ const fiveMinutes = 5 * 60 * 1000;
 const oneHour = 60 * 60 * 1000;
 
 interface RawRanking {
-  viewer_id: number;
+  viewer_id: number | null;
+  anonymous_id?: string | null;
   trainer_name?: string | null;
   circle_id?: number | null;
   circle_name?: string | null;
@@ -273,8 +274,12 @@ export const communityRepository = {
 
         const raw = (response.rankings ?? []) as RawRanking[];
         const entries = raw.map((entry) => ({
-          viewerId: entry.viewer_id,
-          name: trainerDisplayName(entry.trainer_name, entry.viewer_id),
+          key: entry.anonymous_id ?? `${entry.viewer_id}:${entry.card_id ?? ''}`,
+          viewerId: entry.viewer_id ?? undefined,
+          anonymousId: entry.anonymous_id ?? undefined,
+          name: entry.anonymous_id
+            ? 'Anonymous'
+            : trainerDisplayName(entry.trainer_name, entry.viewer_id),
           circleId: entry.circle_id ?? undefined,
           circleName: entry.circle_name ?? undefined,
           cardId: entry.card_id,
