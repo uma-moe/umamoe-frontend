@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzyFilter, fuzzySearch } from '@/lib/fuzzy-search';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import RankBadge from '@/components/game/RankBadge.svelte';
@@ -70,16 +71,11 @@
   const visibleDecks = $derived(showAll ? filtered : filtered.slice(0, 20));
 
   const cardSuggestions = $derived.by(() => {
-    const q = cardSearch.trim().toLowerCase();
-    if (!q) return [];
-    const out: SupportCardData[] = [];
-    for (const card of supportCards.values()) {
-      if (card.name.toLowerCase().includes(q) || String(card.id).includes(q)) {
-        out.push(card);
-        if (out.length >= 8) break;
-      }
-    }
-    return out;
+    if (!cardSearch.trim()) return [];
+    return fuzzySearch(supportCards.values(), cardSearch, (card) => ({
+      label: card.name,
+      keywords: String(card.id)
+    })).slice(0, 8);
   });
 
   const deckTraineeIdSet = $derived.by(() => {
@@ -91,15 +87,11 @@
   });
 
   const traineeSuggestions = $derived.by(() => {
-    const q = traineeSearch.trim().toLowerCase();
-    if (!q) return [];
-    const matches: CharacterData[] = [];
-    for (const ch of characters.values()) {
-      const hay = `${ch.name} ${ch.subtitle ?? ''} ${ch.id}`.toLowerCase();
-      if (hay.includes(q)) {
-        matches.push(ch);
-      }
-    }
+    if (!traineeSearch.trim()) return [];
+    const matches = fuzzyFilter(characters.values(), traineeSearch, (character) => ({
+      label: character.name,
+      keywords: `${character.subtitle ?? ''} ${character.id}`
+    }));
     matches.sort((a, b) => {
       const aHas = deckTraineeIdSet.has(Number(a.id)) ? 0 : 1;
       const bHas = deckTraineeIdSet.has(Number(b.id)) ? 0 : 1;
@@ -110,16 +102,11 @@
   });
 
   const skillSuggestions = $derived.by(() => {
-    const q = skillSearch.trim().toLowerCase();
-    if (!q) return [];
-    const out: SkillData[] = [];
-    for (const sk of skills.values()) {
-      if (sk.name.toLowerCase().includes(q)) {
-        out.push(sk);
-        if (out.length >= 8) break;
-      }
-    }
-    return out;
+    if (!skillSearch.trim()) return [];
+    return fuzzySearch(skills.values(), skillSearch, (skill) => ({ label: skill.name })).slice(
+      0,
+      8
+    );
   });
 
   function toggleSort(key: typeof sortKey): void {

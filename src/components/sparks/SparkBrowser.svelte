@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzySearch } from '@/lib/fuzzy-search';
   import { statIconByName } from '@/lib/game-assets/art-links';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { factorImage, factorOptions, type FactorMetadata } from '@/lib/game-data/factors/factors';
@@ -36,11 +37,9 @@
   );
 
   const visibleUniques = $derived(
-    uniqueSparks.filter(({ factor, character }) =>
-      ((character?.name ?? '') + ' ' + factor.text)
-        .toLocaleLowerCase()
-        .includes(uniqueSearch.trim().toLocaleLowerCase())
-    )
+    fuzzySearch(uniqueSparks, uniqueSearch, ({ factor, character }) => ({
+      label: `${character?.name ?? ''} ${factor.text}`
+    }))
   );
 </script>
 

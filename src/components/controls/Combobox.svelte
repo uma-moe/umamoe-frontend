@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { fuzzySearch } from '@/lib/fuzzy-search';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { popoverPosition } from '@/lib/popover-position';
   import Icon from '../Icon.svelte';
@@ -97,14 +98,8 @@
   const selected = $derived(options.find((option) => option.value === value));
   const expanded = $derived(open && query.trim().length >= minQueryLength);
   const filtered = $derived.by(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    if (!filter || !needle || (!editing && selected?.label === query))
-      return options.slice(0, maxResults);
-    return options
-      .filter((option) =>
-        `${option.label} ${option.keywords ?? ''}`.toLocaleLowerCase().includes(needle)
-      )
-      .slice(0, maxResults);
+    if (!filter || (!editing && selected?.label === query)) return options.slice(0, maxResults);
+    return fuzzySearch(options, query, (option) => option).slice(0, maxResults);
   });
 
   const visible = $derived(filtered.slice(virtualRange.start, virtualRange.end));

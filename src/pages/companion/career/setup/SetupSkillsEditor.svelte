@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzyFilter } from '@/lib/fuzzy-search';
   import { skillTier, skillPrioritySummary } from '@/lib/game-data/skills/skill-priorities';
   import { onMount } from 'svelte';
   import InfoIcon from '@/components/feedback/InfoIcon.svelte';
@@ -268,12 +269,21 @@
     }
   });
 
-  const browserRows = $derived.by<SkillBrowserRow[]>(() => {
+  const searchedSkills = $derived.by<SkillData[]>(() => {
     if (!skillCatalog) return [];
-    const search = query.trim().toLowerCase();
+
+    const catalog = skillCatalog;
+    const listedSkills = [...catalog.values()].filter((skill) => skill.name && !skill.unique);
+    return fuzzyFilter(listedSkills, query, (skill) => ({
+      label: skill.name,
+      keywords: skillSearchKeywords(skill, catalog),
+      description: skill.description
+    }));
+  });
+
+  const browserRows = $derived.by<SkillBrowserRow[]>(() => {
     const out: SkillBrowserRow[] = [];
-    for (const skill of skillCatalog.values()) {
-      if (!skill.name || skill.unique) continue;
+    for (const skill of searchedSkills) {
       const inList = bucketOf(skill.skill_id) !== null;
       if (viewFilter === 'picked' && !inList) continue;
       if (viewFilter === 'deck' && !hintCarriers.has(skill.skill_id)) continue;
@@ -281,11 +291,6 @@
       if (rarityFilter === 'white' && skill.rarity >= 2) continue;
       if (categoryFilter !== 'all' && !skillMatchesCategory(skill, categoryFilter)) continue;
       if (!inList && !skillMatchesFilters(skill, effectiveDistances, data.styles)) continue;
-      if (search) {
-        const hay =
-          `${skill.name} ${skill.description ?? ''} ${skillSearchKeywords(skill, skillCatalog)}`.toLowerCase();
-        if (!hay.includes(search)) continue;
-      }
       const metric = cmDataset.metrics.get(skill.skill_id);
       const pickPct = metric ? metric.pickPct : Number.NaN;
       const winPct = metric

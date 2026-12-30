@@ -55,7 +55,6 @@
     showBudget?: boolean;
   } = $props();
 
-  let query = $state('');
   let anchor = $state<HTMLDivElement>();
   let offersList = $state<HTMLUListElement>();
   let pickerOpen = $state(false);
@@ -87,16 +86,6 @@
         image: skillIcon(skill.icon)
       }))
   );
-
-  const options = $derived.by(() => {
-    const name = query.trim().toLocaleLowerCase();
-    if (!name) return availableSkills;
-
-    const exact = availableSkills.find((option) => option.label.toLocaleLowerCase() === name);
-    if (!exact) return availableSkills;
-
-    return [exact, ...availableSkills.filter((option) => option !== exact)];
-  });
 
   function clearOffers() {
     clearedOffers = structuredClone($state.snapshot(buildSearch.offers));
@@ -309,8 +298,7 @@
         hideLabel
         placeholder="Type a skill name to add it..."
         prefixIcon="search"
-        {options}
-        bind:query
+        options={availableSkills}
         action
         popupAnchor={anchor}
         maxResults={12}
