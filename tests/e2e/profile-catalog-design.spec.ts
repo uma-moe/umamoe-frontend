@@ -76,7 +76,7 @@ test('mission filters stay visible at 320px and guide the trainer to unfinished 
   await expect(page.locator('.catalog .reward')).toContainText('30 Carats');
 });
 
-test('titles are split into pages and a new search or sort starts at the first page', async ({
+test('title pages can be linked and a new search or sort starts at the first page', async ({
   page
 }) => {
   const titles = Array.from({ length: 100 }, (_, index) => ({
@@ -101,10 +101,15 @@ test('titles are split into pages and a new search or sort starts at the first p
   await expect(rows).toHaveCount(4);
   await expect(rows.first()).toContainText('Paged title 097');
   await expect(search).toBeInViewport();
+  await expect(page).toHaveURL(/\/titles\?page=3$/);
+
+  await page.reload();
+  await expect(rows.first()).toContainText('Paged title 097');
 
   await page.getByRole('combobox', { name: 'Sort by' }).click();
   await page.getByRole('option', { name: 'Name', exact: true }).click();
   await expect(rows.first()).toContainText('Paged title 001');
+  await expect(page).toHaveURL(/\/titles$/);
 
   await pages.getByRole('button', { name: 'Next page' }).click();
   await expect(rows.first()).toContainText('Paged title 049');
@@ -115,4 +120,7 @@ test('titles are split into pages and a new search or sort starts at the first p
   await search.fill('Paged title 09');
   await expect(rows).toHaveCount(10);
   await expect(pages).toHaveCount(0);
+
+  await page.goto(trainer + '/titles?page=99');
+  await expect(rows.first()).toContainText('Paged title 097');
 });

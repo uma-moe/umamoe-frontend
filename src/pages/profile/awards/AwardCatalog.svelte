@@ -45,6 +45,7 @@
   }
   let { accountId, kind, records, characters, catalog, wins }: Props = $props();
   const pageSize = 48;
+  const linkedPage = Number(router.route.search.page);
   let width = $state(0);
   let catalogTop: HTMLDivElement;
   let listStart = $state<HTMLDivElement>();
@@ -57,7 +58,7 @@
   let sort = $state('');
   let group = $state('');
   let query = $state(String(router.route.search.q ?? ''));
-  let page = $state(1);
+  let page = $state(Number.isSafeInteger(linkedPage) && linkedPage > 0 ? linkedPage : 1);
   let retry = $state(0);
   let selected = $state<{ item: Award; entry: Entry; earned: boolean }>();
   let winnerSearch = $state('');
@@ -101,20 +102,31 @@
     return path;
   }
 
+  function setPage(next: number) {
+    if (next === page) return;
+
+    page = next;
+    const url = new URL(location.href);
+    if (next > 1) url.searchParams.set('page', String(next));
+    else url.searchParams.delete('page');
+
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  }
+
   function changeGroup(value: string) {
     group = value;
-    page = 1;
+    setPage(1);
   }
 
   function changePage(next: number) {
-    page = next;
+    setPage(next);
     listStart?.scrollIntoView({ block: 'start' });
   }
 
   function chooseTarget(id: string) {
     trainee = id;
     group = '';
-    page = 1;
+    setPage(1);
     status = '';
     sort = '';
     query = '';
@@ -153,7 +165,7 @@
 
     scope = value;
     group = '';
-    page = 1;
+    setPage(1);
   }
 
   $effect(() => {
@@ -290,7 +302,7 @@
             value={activeStatus}
             onchange={(value) => {
               status = value;
-              page = 1;
+              setPage(1);
             }}
             options={[
               { value: 'all', label: 'All' },
@@ -316,7 +328,7 @@
           hideLabel
           placeholder={width < 460 ? 'Search' : placeholders[kind]}
           bind:value={query}
-          oninput={() => (page = 1)}
+          oninput={() => setPage(1)}
         />
 
         <SelectField
@@ -341,7 +353,7 @@
           ]}
           onchange={(value) => {
             sort = value;
-            page = 1;
+            setPage(1);
           }}
         />
       </div>
@@ -648,7 +660,7 @@
               query = '';
               group = '';
               status = 'all';
-              page = 1;
+              setPage(1);
             }}
           >
             Reset filters
