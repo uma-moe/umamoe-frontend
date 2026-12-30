@@ -276,7 +276,7 @@ export const communityRepository = {
           key: entry.anonymous_id ?? `${entry.viewer_id}:${entry.card_id ?? ''}`,
           viewerId: entry.viewer_id ?? undefined,
           anonymousId: entry.anonymous_id ?? undefined,
-          name: entry.anonymous_id ? 'Anonymous' : entry.trainer_name || 'Unknown trainer',
+          name: entry.anonymous_id ? 'Private profile' : entry.trainer_name || 'Unknown trainer',
           circleId: entry.circle_id ?? undefined,
           circleName: entry.circle_name ?? undefined,
           cardId: entry.card_id,

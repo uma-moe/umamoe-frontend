@@ -184,7 +184,7 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await page.route('**/api/v4/rankings/umas?*', (route) => {
     const cardId = Number(new URL(route.request().url()).searchParams.get('card_id'));
     const rankings = Array.from({ length: 12 }, (_, index) => ({
-      // The first trainer returns with a second uma, and the third stays anonymous.
+      // The first trainer returns with a second uma, and the third keeps their profile private.
       viewer_id: index === 2 ? null : 100000000001 + (index === 1 && !cardId ? 0 : index),
       anonymous_id: index === 2 ? 'a1b2c3' : null,
       trainer_name: index === 2 ? null : `Rated Trainer ${index === 1 ? 1 : index + 1}`,
@@ -286,9 +286,9 @@ test('Uma ratings rank all umas or one picked outfit', async ({ page }) => {
   await expect(page.locator('.leader-row').nth(1).locator('.identity strong')).toHaveText(
     'Rated Trainer 1'
   );
-  const anonymousRow = page.locator('.leader-row').nth(2);
-  await expect(anonymousRow.locator('.identity')).toHaveText('Anonymous');
-  await anonymousRow.getByRole('button', { name: /of Anonymous$/ }).click();
+  const privateRow = page.locator('.leader-row').nth(2);
+  await expect(privateRow.locator('.identity')).toHaveText('Private profile');
+  await privateRow.getByRole('button', { name: /of Private profile$/ }).click();
   await expect(details.getByText('Learned skills 3')).toBeVisible();
   await page.keyboard.press('Escape');
 
