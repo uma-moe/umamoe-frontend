@@ -576,8 +576,12 @@
           </section>
         {:else}
           <p class="tt-drawer-empty-note">
-            Run Evaluate Roster or Evaluate {meta.label} to compute projected scores, free upgrades, and
-            cross-slot swap deltas.
+            {#if onevalcategory}
+              Run Evaluate Roster or Evaluate {meta.label} to compute projected scores, free upgrades,
+              and cross-slot swap deltas.
+            {:else}
+              No eligible bench candidates for this slot.
+            {/if}
           </p>
         {/if}
       {:else if advice}

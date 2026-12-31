@@ -50,6 +50,7 @@ export default defineConfig({
     : {
         command: 'npm run build:beta && npm run preview -- --host 127.0.0.1 --port 4173',
         url: 'http://127.0.0.1:4173/ui-lab',
+        env: { VITE_TT_EVALUATION: 'true' },
         reuseExistingServer: true,
         timeout: 120_000
       }
