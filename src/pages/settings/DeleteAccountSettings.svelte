@@ -3,6 +3,7 @@
   import Icon from '@/components/Icon.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import { logout } from '@/services/auth/auth-state';
+  import { clearAuthToken } from '@/services/auth/auth-token';
   import { deleteAccount, describeDeletionFailure } from './account-deletion';
 
   type DeletionStep = 'confirm' | 'deleting' | 'deleted' | 'session-ended';
@@ -35,6 +36,7 @@
   }
 
   function signInAgain(): void {
+    clearAuthToken();
     // A full load, like signing out, so the ended session's state does not linger.
     window.location.assign('/login');
   }

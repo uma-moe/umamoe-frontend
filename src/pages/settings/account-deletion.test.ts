@@ -22,7 +22,9 @@ it('deleting the account ends the session', async () => {
 
   await deleteAccount();
 
-  expect(request.mock.calls).toEqual([['/api/auth/me', { method: 'DELETE' }]]);
+  expect(request.mock.calls).toEqual([
+    ['/api/auth/me', { method: 'DELETE', signOutOnUnauthorized: false }]
+  ]);
   expect(getAuthToken()).toBeUndefined();
 });
 
