@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 const COMPANION_COMPONENTS = [
   'src/pages/companion/CompanionPage.svelte',
   'src/pages/companion/CompanionChromeHeader.svelte',
-  'src/pages/companion/CompanionMenu.svelte',
+  'src/pages/companion/CompanionSidebar.svelte',
   'src/pages/companion/CompanionShellHost.svelte',
   'src/pages/companion/CompanionBridgePanel.svelte',
   'src/pages/companion/CompanionSessionsPanel.svelte',
@@ -232,15 +232,12 @@ describe('Companion R2 navigation, route, and label renames', () => {
 });
 
 describe('Companion Document PiP and capability gating integration', () => {
-  it('gates the docking presets and renders Float on top control in CompanionChromeHeader', () => {
+  it('gates the docking presets in CompanionChromeHeader', () => {
     const headerSource = readFileSync(
       path.resolve('src/pages/companion/CompanionChromeHeader.svelte'),
       'utf8'
     );
     expect(headerSource).toContain('desktopStatus?.capabilities.careerSlot ?? true');
-    expect(headerSource).toContain('showFloatControl');
-    expect(headerSource).toContain('onFloat');
-    expect(headerSource).toContain('<span class="companion-float-label">Float on top</span>');
   });
 
   it('filters career-slot layout in CompanionBridgePanel when careerSlot capability is false', () => {

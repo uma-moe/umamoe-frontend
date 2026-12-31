@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockOwnerProfile, mockResources } from './fixtures/api';
-import { openCompanionMenu, openFromCompanionMenu } from './fixtures/companion-menu';
+import { companionSidebar } from './fixtures/companion-sidebar';
 
 test.beforeEach(async ({ page }) => {
   await mockAdvertising(page);
@@ -9,93 +9,18 @@ test.beforeEach(async ({ page }) => {
   await page.route('http://127.0.0.1:42420/**', (route) => route.abort());
 });
 
-async function checkHeader(page: Page, { races = false } = {}) {
+async function checkHeader(page: Page) {
   const bar = page.locator('.companion-chrome-bar');
   await expect(bar).toHaveCount(1);
   await expect(bar).toBeInViewport({ ratio: 1 });
   await expect(bar.getByRole('button', { name: 'Toggle theme' })).toBeInViewport();
 
   const tabs = bar.getByLabel('Companion sections').locator('.tab');
-  await expect(tabs).toHaveCount(races ? 6 : 5);
-  await expect(tabs.filter({ hasText: 'Races' })).toHaveCount(races ? 1 : 0);
+  await expect(tabs).toHaveCount(5);
   for (const tab of await tabs.all()) await expect(tab).toBeInViewport({ ratio: 1 });
 
   expect(await bar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 }
-
-for (const { width, height } of [
-  { width: 460, height: 800 },
-  { width: 660, height: 620 },
-  { width: 1300, height: 1000 }
-]) {
-  test(`a career turn uses the whole window and keeps the sections in a menu at ${width}x${height}`, async ({
-    page
-  }) => {
-    await page.setViewportSize({ width, height });
-    await page.goto('/companion/career?sample=1');
-    const menuButton = page.getByRole('button', { name: /^Companion menu/ });
-    await expect(menuButton).toBeInViewport({ ratio: 1, timeout: 15_000 });
-    await expect(page.locator('.companion-chrome-bar')).toHaveCount(0);
-
-    const log = page.getByRole('button', { name: 'Turn log' });
-    await log.scrollIntoViewIfNeeded();
-    await expect(log).toBeInViewport({ ratio: 1 });
-    await log.click({ trial: true });
-
-    const menu = await openCompanionMenu(page);
-    await expect(menu).toBeInViewport({ ratio: 1 });
-    await expect(menu.getByRole('menuitemradio', { name: 'Career Helper' })).toBeChecked();
-    for (const name of ['Sign In', 'Appearance']) {
-      await expect(menu.getByRole('menuitem', { name })).toBeVisible();
-    }
-
-    await menu.getByRole('menuitemradio', { name: 'Runs' }).click();
-    await expect(page).toHaveURL(/\/companion\/runs/);
-    await checkHeader(page);
-
-    const sections = page.getByRole('tablist', { name: 'Companion sections' });
-    await sections.getByRole('tab', { name: 'Career' }).click();
-    await expect(menuButton).toBeVisible();
-    await expect(page.locator('.companion-chrome-bar')).toHaveCount(0);
-  });
-}
-
-test('the Companion menu stays available when the turn header is only a summary', async ({
-  page
-}) => {
-  await page.addInitScript(() =>
-    localStorage.setItem(
-      'uma:companion-training-display-v1',
-      JSON.stringify({ cards: { header: { detail: 'summary' } } })
-    )
-  );
-  await page.goto('/companion/career?sample=1');
-
-  await openFromCompanionMenu(page, 'Setup');
-
-  await expect(page).toHaveURL(/\/companion\/setup/);
-});
-
-test('all sections remain reachable while reading long pages at the narrowest width', async ({
-  page
-}) => {
-  await page.setViewportSize({ width: 320, height: 480 });
-  await page.goto('/companion/settings');
-  const tabs = page.getByRole('tablist', { name: 'Companion sections' });
-  const viewport = page.locator('.companion-viewport');
-  await expect(tabs).toBeVisible({ timeout: 15_000 });
-  await viewport.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-  await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-  await checkHeader(page);
-
-  for (const label of ['Runs', 'Sync', 'Setup', 'Career', 'Settings']) {
-    const tab = tabs.getByRole('tab', { name: label });
-    await tab.click();
-    await expect(tab).toHaveAttribute('aria-selected', 'true');
-    await checkHeader(page);
-    await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(0);
-  }
-});
 
 test('only a Companion session adds pinned navigation to ordinary routes', async ({ page }) => {
   await page.goto('/tools');
@@ -121,7 +46,7 @@ test('only a Companion session adds pinned navigation to ordinary routes', async
   await host.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/companion\/settings$/);
   await expect(host).toHaveCount(0);
-  await checkHeader(page);
+  await expect(companionSidebar(page)).toBeVisible();
 });
 
 test('signed-in Sync keeps descriptions readable and stacks narrow columns', async ({ page }) => {
@@ -151,6 +76,5 @@ test('signed-in Sync keeps descriptions readable and stacks narrow columns', asy
     expect(
       await viewport.evaluate((node) => node.scrollWidth - node.clientWidth)
     ).toBeLessThanOrEqual(1);
-    await checkHeader(page, { races: true });
   }
 });

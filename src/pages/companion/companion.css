@@ -25,11 +25,6 @@
   min-width: 0;
 }
 
-.companion-window > :global(.companion-chrome-bar) {
-  flex: none;
-  margin: 4px var(--companion-gutter) 0;
-}
-
 .companion-viewport {
   width: 100%;
   min-width: 0;
@@ -46,23 +41,10 @@
   scrollbar-gutter: stable;
 }
 
-.floating-menu {
-  position: absolute;
-  z-index: 20;
-  right: calc(var(--companion-gutter) + 6px);
-  bottom: 8px;
-  border-radius: var(--radius-sm);
-  background: var(--card-surface-bg);
-  box-shadow: var(--shadow-dropdown);
-}
-
-/* Leaves room below the last row, so the floating menu never covers it. */
-.companion-viewport.has-floating-menu {
-  padding-bottom: calc(var(--companion-control-height) + 16px);
-}
-
 .companion-body {
   position: relative;
+  /* The sidebar waits outside of the window during a career, and must not make the page wider. */
+  overflow: clip;
   display: flex;
   flex: 1 1 0;
   min-width: 0;

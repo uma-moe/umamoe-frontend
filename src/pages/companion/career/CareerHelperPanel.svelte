@@ -31,7 +31,6 @@
     partDefinition,
     type HudPart
   } from './display/hud-parts';
-  import { getHudCanvas } from './display/hud-canvas.svelte';
   import { measureTrainingGrid } from './display/measure-grid';
   import {
     isSection,
@@ -295,8 +294,6 @@
     onCockpitActiveChange,
     onCareerEndViewChange
   }: Props = $props();
-
-  const canvas = getHudCanvas();
 
   let localCatalog = $state.raw<LocalMasterCatalogData | null>(null);
   let localAssets = $state.raw<LocalAssetIndex>({ chara: new Set(), venus: new Set() });
@@ -2641,7 +2638,6 @@
             items={toolsMenuItems}
             onselect={handleToolSelect}
           />
-          {@render canvas.pageMenu?.()}
         </span>
       {/snippet}
 

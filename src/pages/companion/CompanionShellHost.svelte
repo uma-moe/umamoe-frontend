@@ -78,7 +78,6 @@
 >
   <CompanionChromeHeader
     activeTab=""
-    navigationLinks
     hasLiveCareer={liveTurnNumber !== null}
     {liveTurnNumber}
     {connectionState}

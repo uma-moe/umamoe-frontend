@@ -1,0 +1,223 @@
+.sidebar {
+  --font-xs: 12px;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 80px;
+  min-height: 0;
+  padding: 6px 4px;
+  overflow: hidden auto;
+  border-left: 1px solid var(--border-primary);
+  background: var(--bg-secondary);
+  scrollbar-width: none;
+}
+
+.sidebar.left {
+  order: -1;
+  border-right: 1px solid var(--border-primary);
+  border-left: 0;
+}
+
+.sidebar.floating {
+  position: absolute;
+  z-index: 30;
+  inset-block: 0;
+  right: 0;
+  box-shadow: var(--shadow-dropdown);
+  transform: translateX(110%);
+  visibility: hidden;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 180ms;
+}
+
+.sidebar.floating.left {
+  right: auto;
+  left: 0;
+  transform: translateX(-110%);
+}
+
+.sidebar.floating.shown {
+  transform: none;
+  visibility: visible;
+  /* Visible from the start, so that it can take the focus. */
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.handle {
+  position: absolute;
+  z-index: 20;
+  top: 50%;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 64px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-right: 0;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--card-surface-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.handle[hidden] {
+  display: none;
+}
+
+.handle.left {
+  right: auto;
+  left: 0;
+  border-right: 1px solid var(--border-strong);
+  border-left: 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.handle:hover {
+  color: var(--color-text);
+  background: var(--bg-secondary);
+}
+
+.handle :global(svg) {
+  transform: rotate(90deg);
+}
+
+.handle.left :global(svg) {
+  transform: rotate(-90deg);
+}
+
+.handle.disconnected {
+  border-color: var(--color-warning);
+}
+
+.group {
+  display: grid;
+  gap: 2px;
+}
+
+.group + .group {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.item,
+.sidebar :global(.menu > .trigger) {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 100%;
+  height: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 2px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sidebar :global(.menu) {
+  --menu-width: 100%;
+}
+
+.item:hover,
+.sidebar :global(.menu > .trigger:hover) {
+  background: rgb(var(--on-surface-rgb) / 0.07);
+  color: var(--color-text);
+}
+
+.item:focus-visible,
+.sidebar :global(.menu > .trigger:focus-visible),
+.handle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.item[aria-selected='true'] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.turn {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+  color: var(--button-primary-text);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.status {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  text-align: center;
+}
+
+.status.disconnected {
+  color: var(--color-warning);
+}
+
+.status + .group {
+  margin-bottom: auto;
+}
+
+@media (max-width: 520px) {
+  .sidebar {
+    width: 48px;
+  }
+
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .item,
+  .sidebar :global(.menu > .trigger) {
+    min-height: 36px;
+    place-items: center;
+  }
+
+  .turn {
+    right: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar.floating,
+  .sidebar.floating.shown {
+    transition: none;
+  }
+}

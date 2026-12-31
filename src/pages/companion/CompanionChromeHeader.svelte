@@ -31,17 +31,9 @@
     desktopStatus?: DesktopCompanionStatus | null;
     verifiedAccounts?: LinkedAccount[];
     selectedAccountId?: string;
-    headingId?: string;
-    isPrimaryHeading?: boolean;
     returnTo?: string;
-    compact?: boolean;
-    navigationLinks?: boolean;
-    showFloatControl?: boolean;
-    onSelectTab?: (tab: CompanionTab) => void;
-    onAppearance?: () => void;
     onWindowAction?: (action: DesktopWindowAction) => void;
     onAccountChange?: (accountId: string) => void;
-    onFloat?: () => void;
   }
 
   let {
@@ -52,17 +44,9 @@
     desktopStatus = null,
     verifiedAccounts = [],
     selectedAccountId = $bindable(''),
-    headingId,
-    isPrimaryHeading = false,
     returnTo = '/companion',
-    compact = false,
-    navigationLinks = false,
-    showFloatControl = false,
-    onSelectTab,
-    onAppearance,
     onWindowAction,
-    onAccountChange,
-    onFloat
+    onAccountChange
   }: Props = $props();
 
   let headerWidth = $state(0);
@@ -71,7 +55,7 @@
     COMPANION_TABS.filter((tab) => tab.id !== 'races' || $recordsAccess).map((tab) => ({
       id: tab.id,
       label: tab.id === 'career' && headerWidth > 0 && headerWidth < 360 ? 'Career' : tab.label,
-      href: navigationLinks ? tab.href : undefined,
+      href: tab.href,
       badge:
         tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
           ? `T${liveTurnNumber}`
@@ -81,9 +65,7 @@
 
   const condensed = $derived(headerWidth > 0 && headerWidth < 1020);
   const singleRowWidth = $derived(
-    (verifiedAccounts.length || desktopStatus?.silentMode ? 740 : 660) +
-      ($recordsAccess ? 55 : 0) +
-      (showFloatControl ? 112 : 0)
+    (verifiedAccounts.length || desktopStatus?.silentMode ? 740 : 660) + ($recordsAccess ? 55 : 0)
   );
   const narrow = $derived(headerWidth > 0 && headerWidth < singleRowWidth);
 
@@ -118,7 +100,6 @@
   bind:clientWidth={headerWidth}
   class:is-narrow={narrow}
   class:is-condensed={condensed}
-  class:is-compact={compact}
 >
   <div class="companion-chrome-left">
     <a
@@ -128,11 +109,7 @@
       aria-label="uma.moe Companion"
     >
       <LogoMark size={20} />
-      {#if isPrimaryHeading}
-        <h1 id={headingId}>Companion</h1>
-      {:else}
-        <span class="companion-brand-label">Companion</span>
-      {/if}
+      <span class="companion-brand-label">Companion</span>
     </a>
 
     <div class="companion-tabs-wrap">
@@ -142,7 +119,6 @@
         variant="pills"
         compact
         label="Companion sections"
-        onchange={(next) => onSelectTab?.(next as CompanionTab)}
       />
     </div>
 
@@ -204,21 +180,6 @@
       </div>
     {/if}
 
-    {#if showFloatControl && onFloat}
-      <div class="companion-float-control">
-        <Button
-          variant="secondary"
-          size="sm"
-          icon="pin"
-          ariaLabel="Float on top"
-          title="Float on top"
-          onclick={onFloat}
-        >
-          <span class="companion-float-label">Float on top</span>
-        </Button>
-      </div>
-    {/if}
-
     <div class="companion-account-group">
       {#if $authUser}
         {#if verifiedAccounts.length > 0}
@@ -252,15 +213,6 @@
         </Button>
       {/if}
 
-      {#if onAppearance}
-        <IconButton
-          icon="tune"
-          size="sm"
-          label="Appearance"
-          title="Appearance"
-          onclick={onAppearance}
-        />
-      {/if}
       <IconButton
         icon={$theme === 'dark' ? 'sun' : 'moon'}
         size="sm"

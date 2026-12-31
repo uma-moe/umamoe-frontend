@@ -66,10 +66,8 @@
   import { UmapyonConnection } from './connection/umapyon-connection.svelte';
   import UmapyonNotice from './connection/UmapyonNotice.svelte';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
-  import CompanionChromeHeader from './CompanionChromeHeader.svelte';
-  import CompanionMenu from './CompanionMenu.svelte';
+  import CompanionSidebar from './CompanionSidebar.svelte';
   import type { CompanionTab } from './companion-navigation';
-  import { sidebarHidden } from './companion-sidebar';
   import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
@@ -157,7 +155,6 @@
 
   const layoutHistory = new LayoutHistory();
   const canvas = new HudCanvas();
-  canvas.pageMenu = headerMenu;
   setHudCanvas(canvas);
   const session = new CompanionBridgeSession();
   const umapyon = new UmapyonConnection(session);
@@ -348,23 +345,18 @@
       naturalHeight: fillsWindow ? undefined : (layoutFitHeight ?? stageNaturalHeight) + 2
     })
   );
-  const isPlayingTurn = $derived(
-    activeTab === 'career' && careerCockpitActive && careerEndView === null
-  );
-  // The turn header scrolls away, so the menu moves to the corner of the window until it is back.
-  let isHeaderMenuVisible = $state(true);
-  const floatsMenu = $derived(isPlayingTurn && !editingLayout && !isHeaderMenuVisible);
+  const railSide = $derived(railSideFromWindowLayout(session.desktopStatus?.windowLayout));
 
-  $effect(() => {
-    if (!isPlayingTurn || !$sidebarHidden) return;
+  // The Companion has its own sidebar, so the one of the site makes room for it.
+  $effect.pre(() => {
+    if (pipFloating) return;
 
-    document.documentElement.dataset.companionSidebar = 'hidden';
+    document.documentElement.dataset.companionSidebar = 'own';
     return () => {
       delete document.documentElement.dataset.companionSidebar;
     };
   });
 
-  // The sidebar opens feedback while it is visible. This copy loads only from the menu.
   let FeedbackDialog =
     $state<typeof import('@/components/feedback/SuggestionDialog.svelte').default>();
   let feedbackOpen = $state(false);
@@ -376,19 +368,6 @@
     } catch (error: unknown) {
       console.warn('Feedback could not be loaded. Opening it again will retry.', error);
     }
-  }
-
-  function trackHeaderMenu(node: HTMLElement) {
-    const observer = new IntersectionObserver(
-      ([entry]) => (isHeaderMenuVisible = (entry?.intersectionRatio ?? 0) >= 0.9),
-      { threshold: 0.9 }
-    );
-    observer.observe(node);
-
-    return () => {
-      observer.disconnect();
-      isHeaderMenuVisible = false;
-    };
   }
 
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
@@ -833,34 +812,12 @@
   }
 </script>
 
-{#snippet companionMenu()}
-  <CompanionMenu
-    {activeTab}
-    connectionState={session.connectionState}
-    desktopStatus={session.desktopStatus}
-    {verifiedAccounts}
-    bind:selectedAccountId
-    {canFloat}
-    onSelectTab={selectTab}
-    onAppearance={() => (appearanceOpen = true)}
-    onWindowAction={(action) => session.sendWindowAction(action)}
-    onFloat={() => void handleOpenPip()}
-    onFeedback={() => void openFeedback()}
-  />
-{/snippet}
-
 {#if FeedbackDialog}
   <FeedbackDialog
     bind:open={feedbackOpen}
     companion
   />
 {/if}
-
-{#snippet headerMenu()}
-  <div {@attach trackHeaderMenu}>
-    {@render companionMenu()}
-  </div>
-{/snippet}
 
 <svelte:window
   onresize={measureViewport}
@@ -899,32 +856,12 @@
         </div>
       </main>
     {:else}
-      {#if isPlayingTurn}
-        <h1
-          id="companion-page-title"
-          class="sr-only"
-        >
-          Companion
-        </h1>
-      {:else}
-        <CompanionChromeHeader
-          {activeTab}
-          {hasLiveCareer}
-          {liveTurnNumber}
-          connectionState={session.connectionState}
-          desktopStatus={session.desktopStatus}
-          {verifiedAccounts}
-          bind:selectedAccountId
-          headingId="companion-page-title"
-          isPrimaryHeading
-          compact={stageLayout === 'tall'}
-          showFloatControl={canFloat}
-          onSelectTab={selectTab}
-          onAppearance={() => (appearanceOpen = true)}
-          onWindowAction={(action: DesktopWindowAction) => session.sendWindowAction(action)}
-          onFloat={() => void handleOpenPip()}
-        />
-      {/if}
+      <h1
+        id="companion-page-title"
+        class="sr-only"
+      >
+        Companion
+      </h1>
       <div
         class="companion-body"
         bind:clientWidth={bodyWidth}
@@ -984,7 +921,6 @@
         <div
           bind:this={viewportEl}
           class="companion-viewport"
-          class:has-floating-menu={floatsMenu}
         >
           <main
             bind:this={stageEl}
@@ -1183,11 +1119,22 @@
             />
           {/if}
         </div>
-        {#if floatsMenu}
-          <div class="floating-menu">
-            {@render companionMenu()}
-          </div>
-        {/if}
+        <CompanionSidebar
+          {activeTab}
+          side={railSide}
+          autoHide={activeTab === 'career' && careerCockpitActive}
+          liveTurnNumber={hasLiveCareer ? liveTurnNumber : null}
+          connectionState={session.connectionState}
+          desktopStatus={session.desktopStatus}
+          {verifiedAccounts}
+          bind:selectedAccountId
+          {canFloat}
+          onSelectTab={selectTab}
+          onAppearance={() => (appearanceOpen = true)}
+          onWindowAction={(action) => session.sendWindowAction(action)}
+          onFloat={() => void handleOpenPip()}
+          onFeedback={() => void openFeedback()}
+        />
         {#if editingLayout && previewingLayout}
           <div class="preview-bar">
             <Button

@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
+import { openSidebarInCareer } from './fixtures/companion-sidebar';
 
 test.beforeEach(async ({ page }) => {
   await mockAdvertising(page);
@@ -22,7 +23,8 @@ test('testers can preview a turn from the alpha guide without pairing', async ({
 
   await page.getByRole('link', { name: 'Try demo' }).click();
   await expect(page.getByText('Demo Mode', { exact: true })).toBeVisible({ timeout: 15000 });
-  await expect(page.getByRole('button', { name: 'Send feedback' })).toBeInViewport();
+  const sidebar = await openSidebarInCareer(page);
+  await expect(sidebar.getByRole('button', { name: 'Send feedback' })).toBeInViewport();
 });
 
 test('the public guide directs invited testers to their private Windows package', async ({

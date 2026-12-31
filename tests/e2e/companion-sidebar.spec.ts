@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
-import { openCompanionMenu } from './fixtures/companion-menu';
+import { mockAdvertising, mockGameArt, mockOwnerProfile, mockResources } from './fixtures/api';
+import { companionSidebar, openSidebarInCareer, sidebarHandle } from './fixtures/companion-sidebar';
 
 test.beforeEach(async ({ page }) => {
   await mockAdvertising(page);
@@ -9,101 +9,152 @@ test.beforeEach(async ({ page }) => {
   await page.route('http://127.0.0.1:42420/**', (route) => route.abort());
 });
 
-async function openCareerTurn(page: Page, width = 660, height = 620) {
+async function openCareerTurn(page: Page, { width = 660, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
   await page.goto('/companion/career?sample=1');
-  await expect(page.getByRole('button', { name: /^Companion menu/ })).toBeVisible({
-    timeout: 15_000
+  await expect(sidebarHandle(page)).toBeVisible({ timeout: 15_000 });
+}
+
+async function freeWidth(page: Page) {
+  return page
+    .locator('.companion-window')
+    .evaluate((node) => node.querySelector('.companion-viewport')!.clientWidth);
+}
+
+for (const { width, height } of [
+  { width: 460, height: 800 },
+  { width: 660, height: 620 },
+  { width: 1300, height: 1000 }
+]) {
+  test(`a career uses the whole window at ${width}x${height}`, async ({ page }) => {
+    await openCareerTurn(page, { width, height });
+
+    await expect(companionSidebar(page)).toBeHidden();
+    await expect(page.locator('[data-shell-rail]')).toBeHidden();
+    await expect(page.locator('.companion-chrome-bar')).toHaveCount(0);
+    expect(await freeWidth(page)).toBeGreaterThanOrEqual(width - 16);
+
+    const log = page.getByRole('button', { name: 'Turn log' });
+    await log.scrollIntoViewIfNeeded();
+    await log.click({ trial: true });
+
+    const scrollsSideways = await page.evaluate(() => {
+      const body = document.querySelector('.companion-body')!;
+      body.scrollLeft = 50;
+      window.scrollTo(50, 0);
+      return body.scrollLeft > 0 || window.scrollX > 0;
+    });
+    expect(scrollsSideways).toBe(false);
+
+    const widthBefore = await freeWidth(page);
+    const sidebar = await openSidebarInCareer(page);
+    await expect(sidebar).toBeVisible();
+    expect(await freeWidth(page)).toBe(widthBefore);
+    await expect(sidebar.getByRole('tab', { name: 'Career' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
   });
 }
 
-function sidebar(page: Page) {
-  return page.locator('[data-shell-rail]');
-}
+test('the sidebar stays for a moment when a career starts, then leaves a handle', async ({
+  page
+}) => {
+  await page.goto('/companion/setup');
+  const sidebar = companionSidebar(page);
+  await expect(sidebar).toBeVisible({ timeout: 15_000 });
+  await expect(sidebarHandle(page)).toHaveCount(0);
 
-async function toggleSidebar(page: Page) {
-  const menu = await openCompanionMenu(page);
-  await menu.getByRole('menuitemcheckbox', { name: 'Hide sidebar' }).click();
-  await page.keyboard.press('Escape');
-}
-
-for (const width of [380, 660, 1300]) {
-  test(`hiding the sidebar gives its space to Career Helper at ${width}px`, async ({ page }) => {
-    await openCareerTurn(page, width);
-    await expect(sidebar(page)).toBeVisible();
-
-    await toggleSidebar(page);
-
-    await expect(sidebar(page)).toBeHidden();
-    const windowWidth = await page
-      .locator('.companion-window')
-      .evaluate((node) => node.offsetWidth);
-    expect(windowWidth).toBe(width);
-    await expect
-      .poll(async () => {
-        const stage = await page.locator('[data-companion-stage]').boundingBox();
-        return width - (stage?.x ?? 0) - (stage?.width ?? 0);
-      })
-      .toBeLessThanOrEqual(16);
-  });
-}
-
-test('the choice is saved and can be undone', async ({ page }) => {
-  await openCareerTurn(page);
-  await toggleSidebar(page);
-  await page.reload();
-  await expect(page.getByRole('button', { name: /^Companion menu/ })).toBeVisible({
-    timeout: 15_000
-  });
-  await expect(sidebar(page)).toBeHidden();
-
-  await toggleSidebar(page);
-  await expect(sidebar(page)).toBeVisible();
-  await page.reload();
-  await expect(page.getByRole('button', { name: /^Companion menu/ })).toBeVisible({
-    timeout: 15_000
-  });
-  await expect(sidebar(page)).toBeVisible();
+  await page.goto('/companion/career?sample=1');
+  await expect(sidebar).toBeVisible({ timeout: 15_000 });
+  await expect(sidebar).toBeHidden();
+  await expect(sidebarHandle(page)).toBeVisible();
 });
 
-test('the menu replaces the sidebar links, and other tabs keep the sidebar', async ({ page }) => {
+test('the edge of the window opens the sidebar, unless the mouse only passes by', async ({
+  page,
+  isMobile
+}) => {
+  test.skip(isMobile, 'Touch devices use the handle.');
   await openCareerTurn(page);
-  await toggleSidebar(page);
+  const sidebar = companionSidebar(page);
 
-  let menu = await openCompanionMenu(page);
-  await expect(menu.getByRole('menuitem', { name: 'uma.moe home' })).toHaveAttribute('href', '/');
-  await menu.getByRole('menuitem', { name: 'Send feedback' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Send feedback' });
-  await expect(dialog).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await page.mouse.move(658, 200);
+  await page.mouse.move(300, 200);
+  await page.waitForTimeout(400);
+  await expect(sidebar).toBeHidden();
 
-  menu = await openCompanionMenu(page);
-  await menu.getByRole('menuitemradio', { name: 'Setup' }).click();
-  await expect(sidebar(page)).toBeVisible();
+  await page.mouse.move(658, 200);
+  await expect(sidebar).toBeVisible();
+  await page.mouse.move(620, 220);
+  await page.waitForTimeout(500);
+  await expect(sidebar).toBeVisible();
+
+  await page.mouse.move(300, 200);
+  await expect(sidebar).toBeHidden();
 });
 
-test('the menu stays reachable while the turn header is scrolled away', async ({ page }) => {
+test('the keyboard opens the sidebar, moves between tabs and closes it', async ({ page }) => {
   await openCareerTurn(page);
-  await toggleSidebar(page);
+  const sidebar = companionSidebar(page);
+  await sidebarHandle(page).press('Enter');
+  await expect(sidebar.getByRole('tab', { name: 'Career' })).toBeFocused();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(sidebar.getByRole('tab', { name: 'Setup' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(sidebar).toBeHidden();
+  await expect(sidebarHandle(page)).toBeFocused();
+});
+
+test('other tabs keep the sidebar open with every section and control', async ({ page }) => {
+  await openCareerTurn(page);
+  const sidebar = await openSidebarInCareer(page);
+  await sidebar.getByRole('tab', { name: 'Runs' }).click();
+  await expect(page).toHaveURL(/\/companion\/runs/);
+  await expect(sidebar).toBeVisible();
+  await expect(sidebarHandle(page)).toHaveCount(0);
+
+  await expect(sidebar.getByRole('tab')).toHaveText([
+    'Career',
+    'Setup',
+    'Settings',
+    'Runs',
+    'Sync'
+  ]);
+  await expect(sidebar.getByRole('link', { name: 'uma.moe site' })).toHaveAttribute('href', '/');
+  await sidebar.getByRole('button', { name: 'Send feedback' }).click();
+  await expect(page.getByRole('dialog', { name: 'Send feedback' })).toBeVisible();
+});
+
+test('every section stays reachable at the smallest window size', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto('/companion/settings');
+  const sidebar = companionSidebar(page);
   const viewport = page.locator('.companion-viewport');
-  const floating = page.locator('.floating-menu').getByRole('button');
-  await expect(floating).toHaveCount(0);
+  await expect(sidebar).toBeVisible({ timeout: 15_000 });
 
-  await viewport.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-  await expect(floating).toBeInViewport({ ratio: 1 });
-  await viewport.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-  const button = await floating.boundingBox();
-  const stage = await page.locator('[data-companion-stage]').boundingBox();
-  expect(button?.y).toBeGreaterThanOrEqual((stage?.y ?? 0) + (stage?.height ?? 0) - 1);
+  for (const name of ['Runs', 'Sync', 'Setup', 'Settings']) {
+    const tab = sidebar.getByRole('tab', { name });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(tab).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBe(0);
+  }
 
-  await floating.click();
-  const menu = page.getByRole('menu', { name: 'Companion', exact: true });
-  await expect(menu).toBeInViewport({ ratio: 1 });
-  await menu.getByRole('menuitemcheckbox', { name: 'Hide sidebar' }).click();
-  await expect(sidebar(page)).toBeVisible();
-  await page.keyboard.press('Escape');
+  const site = sidebar.getByRole('link', { name: 'uma.moe site' });
+  await site.scrollIntoViewIfNeeded();
+  await expect(site).toBeInViewport({ ratio: 1 });
+});
 
-  await viewport.evaluate((node) => node.scrollTo(0, 0));
-  await expect(floating).toHaveCount(0);
+test('a signed-in player sees the Races tab and the trainer account', async ({ page }) => {
+  await mockOwnerProfile(page, []);
+  await page.goto('/companion/sync');
+  const sidebar = companionSidebar(page);
+
+  await expect(sidebar.getByRole('tab', { name: 'Races' })).toBeVisible({ timeout: 15_000 });
+  await sidebar.getByRole('button', { name: /^Trainer account/ }).click();
+  const accounts = page.getByRole('menu', { name: 'Trainer account' });
+  await expect(accounts).toBeInViewport({ ratio: 1 });
+  await expect(accounts.getByRole('menuitemradio').first()).toBeChecked();
 });
