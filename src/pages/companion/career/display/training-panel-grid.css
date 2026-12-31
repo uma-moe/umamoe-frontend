@@ -1,4 +1,12 @@
 .panel-grid {
+  --hud-surface-card: var(--card-surface-bg);
+  --hud-surface-2: var(--surface-2);
+  --hud-surface-3: var(--surface-3);
+  --hud-factor-field-bg: var(--factor-field-bg);
+  --hud-bg-secondary: var(--bg-secondary);
+  --hud-bg-tertiary: var(--bg-tertiary);
+  --hud-bg-quaternary: var(--bg-quaternary);
+  --hud-component-bg: var(--component-bg);
   display: grid;
   position: relative;
   isolation: isolate;
@@ -155,6 +163,33 @@
 .block-tag :global(.icon-button svg) {
   width: 14px;
   height: 14px;
+}
+
+.block-metrics {
+  position: absolute;
+  z-index: 51;
+  bottom: 100%;
+  right: 0;
+  zoom: var(--edit-control-zoom, 1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: var(--color-accent);
+  color: var(--button-primary-text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.block-metrics.inside {
+  top: 0;
+  bottom: auto;
+  border-radius: 0 0 0 var(--radius-xs);
 }
 
 .part-outline {

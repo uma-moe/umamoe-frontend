@@ -45,14 +45,21 @@ function faded(color: string, percent: number) {
   return `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 }
 
+export function isBlockTranslucent(style: BlockStyle | undefined, backdrop = 100): boolean {
+  if (style?.fillOpacity !== undefined) return style.fillOpacity < 100;
+  if (style?.fill !== undefined) return false;
+  return backdrop < 100;
+}
+
 export function blockStyle(style: BlockStyle | undefined): string {
   if (!style) return '';
 
   const rules: string[] = [];
   const { fill, fillOpacity, textColor, borderColor, borderWidth, radius, padding } = style;
   if (fill !== undefined || fillOpacity !== undefined) {
-    const surface = faded(fill ?? 'var(--card-surface-bg)', fillOpacity ?? 100);
-    rules.push(`--block-fill: ${surface}`);
+    const opacity = fillOpacity ?? 100;
+    const surface = faded(fill ?? 'var(--hud-surface-card, var(--card-surface-bg))', opacity);
+    rules.push(`--block-fill: ${surface}`, `--block-surface-opacity: ${opacity}%`);
   }
 
   if (textColor) {

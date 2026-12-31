@@ -164,7 +164,11 @@ export function lookStyle(look: HudLook): string {
 
   if (look.backdrop < 100) {
     const surface = `color-mix(in srgb, var(--card-surface-bg) ${look.backdrop}%, transparent)`;
-    rules.push(`--hud-backdrop: ${surface}`, `--block-fill: transparent`);
+    rules.push(
+      `--hud-backdrop: ${surface}`,
+      `--block-fill: transparent`,
+      `--hud-block-surface-opacity: ${look.backdrop}%`
+    );
   }
 
   if (look.dividers !== 'full') {

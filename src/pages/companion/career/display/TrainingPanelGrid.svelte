@@ -4,7 +4,7 @@
   import Menu from '@/components/navigation/Menu.svelte';
   import type { CompanionStageLayout } from '../../companion-scale';
   import { isWidgetId, type HudWidget } from '../widgets/widget';
-  import { blockStyle } from './block-style';
+  import { blockStyle, isBlockTranslucent } from './block-style';
   import { getHudCanvas, type CanvasSurface, type Point } from './hud-canvas.svelte';
   import { isHudPart, partDefinition, type HudPart } from './hud-parts';
   import { growRow, levelRow, levelRows, rowOf, snapToRow } from './hud-rows';
@@ -43,6 +43,8 @@
   interface Props {
     layout: CompanionStageLayout;
     cards: TrainingCards;
+    backdrop?: number;
+    hudScale?: number;
     selected?: TrainingBlock;
     names: Partial<Record<TrainingBlock, string>>;
     rows: TrainingSection[][];
@@ -87,6 +89,8 @@
   let {
     layout,
     cards,
+    backdrop = 100,
+    hudScale = 100,
     selected,
     names,
     rows,
@@ -797,6 +801,7 @@
       <div
         data-training-block={block}
         data-heading={card?.heading}
+        data-translucent={isBlockTranslucent(card, backdrop) ? '' : undefined}
         class:selected={editing && active === block}
         data-grid-x={rect.x}
         data-grid-y={rect.y}
@@ -858,6 +863,7 @@
             onblur={() => (keyboard = null)}
           ></button>
           {#if !drag && (active === block || hovered === block)}
+            {@const blockScale = Math.round(((card?.size ?? 100) * hudScale) / 100)}
             <div
               class="block-tag"
               class:inside={rect.y * rowHeight < 26}
@@ -881,6 +887,16 @@
                   />
                 {/if}
               {/if}
+            </div>
+            <div
+              class="block-metrics"
+              class:inside={rect.y * rowHeight < 26}
+              data-block-metrics
+              aria-hidden="true"
+            >
+              <span>X {rect.x + 1} Y {rect.y + 1}</span>
+              <span>{rect.w}×{rect.h}</span>
+              <span>{blockScale}%</span>
             </div>
           {/if}
           {#each RESIZE_HANDLES as side (side)}

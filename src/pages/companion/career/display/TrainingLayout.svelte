@@ -5,7 +5,7 @@
   import TrainingPanelGrid from './TrainingPanelGrid.svelte';
   import TrainingPanelContent from './TrainingPanelContent.svelte';
   import type { TrainingCards } from './training-display';
-  import { blockStyle } from './block-style';
+  import { blockStyle, isBlockTranslucent } from './block-style';
   import type { HudPart } from './hud-parts';
   import type { TrainingGrid } from './training-grid';
   import {
@@ -19,6 +19,8 @@
   interface Props {
     layout: CompanionStageLayout;
     cards: TrainingCards;
+    backdrop?: number;
+    hudScale?: number;
     selected?: TrainingBlock;
     onselect: (block: TrainingBlock | undefined) => void;
     names: Partial<Record<TrainingBlock, string>>;
@@ -43,6 +45,8 @@
   let {
     layout,
     cards,
+    backdrop = 100,
+    hudScale = 100,
     selected,
     onselect,
     names,
@@ -78,6 +82,8 @@
   <TrainingPanelGrid
     {layout}
     {cards}
+    {backdrop}
+    {hudScale}
     {selected}
     {onselect}
     {names}
@@ -110,6 +116,7 @@
         <div
           data-training-block={block}
           data-heading={card?.heading}
+          data-translucent={isBlockTranslucent(card, backdrop) ? '' : undefined}
           style={blockStyle(card)}
           class:bordered={card?.borderWidth !== undefined || card?.borderColor !== undefined}
           class:summary={card?.detail === 'summary'}
