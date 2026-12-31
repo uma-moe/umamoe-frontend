@@ -67,6 +67,27 @@ import {
   type CareerGameCatalog
 } from './career-helper';
 
+function grandMastersActionShards(commands: ReadonlyArray<Record<string, unknown>>) {
+  const model = buildLiveCareerViewModel({
+    turn: SAMPLE_CAREER_TURN,
+    packet: {
+      ...SAMPLE_CAREER_PACKET,
+      data: {
+        ...SAMPLE_CAREER_PACKET.data,
+        venus_data_set: { venus_chara_command_info_array: commands }
+      }
+    },
+    catalog: makeTestCatalog()
+  });
+  assert(model?.scenarioTracker?.kind === 'grand_masters');
+
+  return model.scenarioTracker.duel?.actionShards.map(({ label, color, doubled }) => ({
+    label,
+    color,
+    doubled
+  }));
+}
+
 function makeTestCatalog(): CareerGameCatalog {
   const characters = new Map<number, CharacterData>([
     [100601, { id: '100601', name: 'Oguri Cap', image: '', subtitle: 'Starlight Beat' }]
@@ -2949,6 +2970,39 @@ describe('career-planner UmaLadder calculations', () => {
     expect(trainingSpPreview.remainingSp).toBe(6);
 
     expect(SAMPLE_LIVE_EVENT_EFFECTS.choices.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { commands: 'IDs and types', withType: true },
+    { commands: 'IDs only', withType: false }
+  ])('gives each Grand Masters action its own shard from $commands', ({ withType }) => {
+    const actions = [
+      { command_type: 3, command_id: 301, spirit_id: 14, color: 'blue', is_boost: 1 },
+      { command_type: 4, command_id: 401, spirit_id: 22, color: 'yellow', is_boost: 0 },
+      { command_type: 7, command_id: 701, spirit_id: 6, color: 'red', is_boost: 1 },
+      { command_type: 8, command_id: 801, spirit_id: 14, color: 'blue', is_boost: 0 }
+    ];
+
+    const shards = grandMastersActionShards(
+      actions.map(({ command_type, ...action }) =>
+        withType ? { command_type, ...action } : action
+      )
+    );
+
+    expect(shards).toEqual([
+      { label: 'Rest', color: 'red', doubled: true },
+      { label: 'Rec', color: 'blue', doubled: true },
+      { label: 'Race', color: 'yellow', doubled: false }
+    ]);
+  });
+
+  it('shows no shard for the Grand Masters actions that have none', () => {
+    const shards = grandMastersActionShards([
+      { command_type: 7, command_id: 701, spirit_id: 6, color: 'red', is_boost: 0 },
+      { command_type: 8, command_id: 801, spirit_id: 14, color: 'blue', is_boost: 0 }
+    ]);
+
+    expect(shards).toEqual([{ label: 'Rest', color: 'red', doubled: false }]);
   });
 
   it('extracts Grand Masters action shards, turnKey, and Skill Explorer SP ranking from live career data', () => {

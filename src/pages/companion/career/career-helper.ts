@@ -1808,12 +1808,13 @@ function evaluateGrandMastersSlots(
   return evaluateGmSlots(slotColors);
 }
 
-const GM_ACTION_COMMAND_LABELS: Record<number, GrandMastersActionShard['label']> = {
-  301: 'Rest',
-  401: 'Rec',
-  701: 'Rec',
-  801: 'Race',
-  901: 'Race'
+// Type 8 is the infirmary, which has no button in the training table.
+const GM_ACTION_LABEL_BY_COMMAND_TYPE: Readonly<
+  Record<number, GrandMastersActionShard['label'] | undefined>
+> = {
+  3: 'Rec',
+  4: 'Race',
+  7: 'Rest'
 };
 
 function extractGrandMastersActionShards(
@@ -1826,17 +1827,9 @@ function extractGrandMastersActionShards(
   const byLabel = new Map<GrandMastersActionShard['label'], GrandMastersActionShard>();
   for (const entry of spiritCmds) {
     if (!isRecord(entry)) continue;
-    const cmdId = asInt(entry.command_id);
-    const cmdType = asInt(entry.command_type);
-    const label: GrandMastersActionShard['label'] | undefined =
-      GM_ACTION_COMMAND_LABELS[cmdId] ??
-      (cmdType === 7
-        ? 'Rest'
-        : cmdType === 3
-          ? 'Rec'
-          : cmdType === 4 || cmdType === 8
-            ? 'Race'
-            : undefined);
+    // Command IDs start with their type, such as 701 for type 7.
+    const commandType = asInt(entry.command_type) || Math.floor(asInt(entry.command_id) / 100);
+    const label = GM_ACTION_LABEL_BY_COMMAND_TYPE[commandType];
     if (!label) continue;
     const color = decodeGrandMastersColor(entry);
     if (color === 'empty') continue;
@@ -4943,9 +4936,9 @@ export const SAMPLE_CAREER_PACKET: LiveCareerPacketPayload = {
         { command_id: 102, spirit_id: 11, color: 'blue', is_boost: 1 },
         { command_id: 103, spirit_id: 20, color: 'yellow', is_boost: 0 },
         { command_id: 106, spirit_id: 5, color: 'red', is_boost: 0 },
-        { command_id: 301, spirit_id: 22, color: 'yellow', is_boost: 0 },
-        { command_id: 401, spirit_id: 14, color: 'blue', is_boost: 0 },
-        { command_id: 801, spirit_id: 6, color: 'red', is_boost: 0 }
+        { command_type: 7, command_id: 701, spirit_id: 22, color: 'yellow', is_boost: 0 },
+        { command_type: 3, command_id: 301, spirit_id: 14, color: 'blue', is_boost: 0 },
+        { command_type: 4, command_id: 401, spirit_id: 6, color: 'red', is_boost: 0 }
       ]
     }
   }
