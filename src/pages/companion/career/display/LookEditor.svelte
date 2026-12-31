@@ -5,7 +5,7 @@
   import Slider from '@/components/controls/Slider.svelte';
   import { CAREER_STAT_KEYS, CAREER_STAT_LABELS } from '@/components/game/career-types';
   import { theme } from '@/stores/theme';
-  import { lookColor, type LookColor } from './hud-look';
+  import { HUD_SCALE, lookColor, type LookColor } from './hud-look';
   import type { TrainingDisplay } from './training-display';
 
   let { draft = $bindable() }: { draft: TrainingDisplay } = $props();
@@ -86,6 +86,17 @@
         }}
       />
     </div>
+    <Slider
+      inline
+      id="hud-scale"
+      label="Scale"
+      unit="%"
+      min={HUD_SCALE.min}
+      max={HUD_SCALE.max}
+      step={HUD_SCALE.step}
+      value={draft.look.scale}
+      onchange={(scale) => (draft.look.scale = scale)}
+    />
     <Slider
       inline
       id="hud-backdrop"

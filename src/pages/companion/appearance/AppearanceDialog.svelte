@@ -5,6 +5,7 @@
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
+  import { HUD_SCALE } from '../career/display/hud-look';
   import {
     DEFAULT_TEXT,
     MAX_TEXT_SIZE,
@@ -21,8 +22,10 @@
     text: CompanionText;
     textSaveFailed: boolean;
     windowOpacity: number | null;
+    hudScale?: number;
     ontext: (next: CompanionText) => void;
     onopacity: (value: number) => boolean;
+    onhudscale?: (value: number) => void;
     onclose: () => void;
   }
 
@@ -32,7 +35,16 @@
     { value: 'bold', label: 'Bold' }
   ];
 
-  let { text, textSaveFailed, windowOpacity, ontext, onopacity, onclose }: Props = $props();
+  let {
+    text,
+    textSaveFailed,
+    windowOpacity,
+    hudScale,
+    ontext,
+    onopacity,
+    onhudscale,
+    onclose
+  }: Props = $props();
 
   const weightStyle = $derived(TEXT_WEIGHT_STYLES[text.weight]);
 
@@ -92,6 +104,7 @@
     ontext(DEFAULT_TEXT);
     sizeDraft = String(DEFAULT_TEXT.size);
     changeOpacity(100);
+    if (onhudscale) onhudscale(100);
   }
 
   $effect(() => {
@@ -162,6 +175,22 @@
     </div>
     {#if textSaveFailed}
       <p role="status">Text changes apply to this tab. The browser could not save them.</p>
+    {/if}
+
+    {#if hudScale !== undefined && onhudscale}
+      <div class="opacity">
+        <Slider
+          id="companion-hud-scale"
+          label="HUD scale"
+          min={HUD_SCALE.min}
+          max={HUD_SCALE.max}
+          step={HUD_SCALE.step}
+          unit="%"
+          value={hudScale}
+          onchange={onhudscale}
+        />
+        <p>Scales all Career Helper widgets together from 0% to 200%.</p>
+      </div>
     {/if}
 
     <div class="opacity">

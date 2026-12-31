@@ -17,6 +17,7 @@ import {
 } from './training-display';
 import { energyWidget } from '../widgets/widget-example';
 import { copyToFamily, resetPanel } from './hud-options';
+import { hudScaleFactor } from './hud-look';
 import { HUD_PARTS } from './hud-parts';
 import { splitStats } from './training-grid';
 
@@ -492,5 +493,16 @@ describe('Saved HUD layouts', () => {
     expect(display.presets[0]?.visible).toEqual([]);
     expect(display.presets[0]?.settings.panels.deck).toBe(false);
     expect(display.presets[0]?.settings).not.toHaveProperty('widgets');
+  });
+
+  it('persists look.scale between 0 and 200 and floors hudScaleFactor safely', () => {
+    expect(readTrainingDisplay({ look: { scale: 0 } }).look.scale).toBe(0);
+    expect(readTrainingDisplay({ look: { scale: 75 } }).look.scale).toBe(75);
+    expect(readTrainingDisplay({ look: { scale: 200 } }).look.scale).toBe(200);
+    expect(readTrainingDisplay({ look: { scale: 205 } }).look.scale).toBe(100);
+    expect(readTrainingDisplay({ look: { scale: -5 } }).look.scale).toBe(100);
+    expect(hudScaleFactor(0)).toBe(0.2);
+    expect(hudScaleFactor(75)).toBe(0.75);
+    expect(hudScaleFactor(200)).toBe(2);
   });
 });

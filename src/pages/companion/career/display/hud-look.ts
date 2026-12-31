@@ -16,6 +16,8 @@ export interface HudLook {
   dividers: HudDividers;
   /** Backdrop behind all panels, from 0 for none to 100 for solid. */
   backdrop: number;
+  /** Overall HUD scale percentage, from 0 to 200. */
+  scale: number;
   failWarn: number;
   failDanger: number;
 }
@@ -70,6 +72,8 @@ const PALETTES: Record<HudPalette, Palette> = {
 };
 
 export const FAIL_RATE = { min: 1, max: 60 };
+export const HUD_SCALE = { min: 0, max: 200, step: 5 } as const;
+export const HUD_SCALE_FLOOR = 0.2;
 
 export const DEFAULT_LOOK: HudLook = {
   palette: 'game',
@@ -77,9 +81,17 @@ export const DEFAULT_LOOK: HudLook = {
   highlight: 'best',
   dividers: 'full',
   backdrop: 100,
+  scale: 100,
   failWarn: 1,
   failDanger: 15
 };
+
+export function hudScaleFactor(scale: number): number {
+  if (!Number.isFinite(scale)) return 1;
+
+  const clamped = Math.max(HUD_SCALE.min, Math.min(HUD_SCALE.max, scale));
+  return Math.max(HUD_SCALE_FLOOR, clamped / 100);
+}
 
 function readChoice<Value extends string>(
   value: unknown,
@@ -122,6 +134,13 @@ export function readLook(value: unknown): HudLook {
       saved.backdrop <= 100
         ? saved.backdrop
         : DEFAULT_LOOK.backdrop,
+    scale:
+      typeof saved.scale === 'number' &&
+      Number.isInteger(saved.scale) &&
+      saved.scale >= HUD_SCALE.min &&
+      saved.scale <= HUD_SCALE.max
+        ? saved.scale
+        : DEFAULT_LOOK.scale,
     failWarn,
     failDanger: Math.max(failWarn, failDanger)
   };

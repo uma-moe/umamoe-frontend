@@ -28,6 +28,7 @@
   import HudSidebar from './career/display/HudSidebar.svelte';
   import BlockInspector from './career/display/BlockInspector.svelte';
   import { HudCanvas, setHudCanvas } from './career/display/hud-canvas.svelte';
+  import { hudScaleFactor } from './career/display/hud-look';
   import LookEditor from './career/display/LookEditor.svelte';
   import { isWidgetId, type HudWidget, type WidgetId } from './career/widgets/widget';
   import {
@@ -142,8 +143,7 @@
   let editorTab = $state<EditorTab>('widgets');
   let editSource = $state.raw<LayoutEditSource | null>(null);
   let selectedBlock = $state<TrainingBlock>();
-  let sidebarWidth = $state(0);
-  let bodyWidth = $state(1000);
+  let editorSide = $state<'left' | 'right'>('left');
   let editOnOpen = $state(false);
   let widgetToEdit = $state<WidgetId>();
   let displaySaveFailed = $state(false);
@@ -180,6 +180,23 @@
     appearanceSaveFailed = !saveCompanionText(next);
   }
 
+  function changeHudScale(scale: number) {
+    if (displayDraft) {
+      displayDraft = {
+        ...displayDraft,
+        look: { ...displayDraft.look, scale }
+      };
+      return;
+    }
+
+    const next: TrainingDisplay = {
+      ...trainingDisplay,
+      look: { ...trainingDisplay.look, scale }
+    };
+    trainingDisplay = next;
+    displaySaveFailed = !saveTrainingDisplay(next);
+  }
+
   function saveDisplay(next: TrainingDisplay) {
     if (next !== trainingDisplay) {
       heightStabilizer.reset();
@@ -196,7 +213,6 @@
     displayDraft = null;
     editSource = null;
     selectedBlock = undefined;
-    sidebarWidth = 0;
   }
 
   function editLayout(source: LayoutEditSource) {
@@ -338,12 +354,16 @@
     return trainingDisplay.fitHeights[stageLayout];
   });
 
+  const activeDisplay = $derived(displayDraft ?? trainingDisplay);
+  const hudScale = $derived(hudScaleFactor(activeDisplay.look.scale));
+
   const stageGeometry = $derived(
     computeCompanionStageGeometry({
       availWidth,
       availHeight,
       layout: stageLayout,
-      naturalHeight: fillsWindow ? undefined : (layoutFitHeight ?? stageNaturalHeight) + 2
+      naturalHeight: fillsWindow ? undefined : (layoutFitHeight ?? stageNaturalHeight) + 2,
+      userScale: hudScale
     })
   );
   const railSide = $derived(railSideFromWindowLayout(session.desktopStatus?.windowLayout));
@@ -374,10 +394,6 @@
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
   const stageWidth = $derived(stageGeometry.stageWidth);
   const stageScale = $derived(fitViewportHeight ? stageGeometry.scale : 1);
-  const editorBeside = $derived(editingLayout && !previewingLayout);
-  const editZoom = $derived(
-    editorBeside && bodyWidth > 0 ? Math.max(0.4, (bodyWidth - sidebarWidth) / bodyWidth) : 1
-  );
 
   // A part that went back into its panel or a hidden block has no settings to show.
   $effect(() => {
@@ -437,11 +453,10 @@
   function measureViewport(): void {
     const winW = typeof window !== 'undefined' ? window.innerWidth : 0;
     const winH = typeof window !== 'undefined' ? window.innerHeight : 0;
-    const winKey = `${winW}x${winH}|${editingLayout ? 'edit' : 'view'}`;
+    const winKey = `${winW}x${winH}`;
     const rawW =
       viewportEl && viewportEl.clientWidth > 0
-        ? // The sidebar takes its space from the HUD, whose own scale stays the same.
-          viewportEl.clientWidth + (editorBeside ? sidebarWidth : 0)
+        ? viewportEl.clientWidth
         : winW > 0
           ? Math.max(320, winW - 52)
           : availWidth;
@@ -623,8 +638,6 @@
     stageLayout;
     careerEndView;
     editingLayout;
-    editorBeside;
-    sidebarWidth;
     if (typeof requestAnimationFrame === 'undefined') return;
 
     const raf = requestAnimationFrame(() => {
@@ -863,24 +876,25 @@
       >
         Companion
       </h1>
-      <div
-        class="companion-body"
-        bind:clientWidth={bodyWidth}
-      >
+      <div class="companion-body">
         {#if displayDraft && editSource && !previewingLayout}
           <div
             class="companion-editor"
+            class:right={editorSide === 'right'}
+            data-floating-editor
+            data-overlay-interactive
             style:--companion-text-size={`${appearance.size}px`}
-            bind:offsetWidth={sidebarWidth}
           >
             <HudSidebar
               tab={editorTab}
               block={selectedBlock}
+              side={editorSide}
               canUndo={layoutHistory.canUndo}
               canRedo={layoutHistory.canRedo}
               ontab={(tab) => (editorTab = readEditorTab(tab))}
               onundo={undoLayout}
               onredo={redoLayout}
+              onflipside={() => (editorSide = editorSide === 'left' ? 'right' : 'left')}
               onpreview={() => (previewingLayout = true)}
               oncancel={closeLayout}
               ondone={saveLayout}
@@ -940,8 +954,8 @@
             data-scale={stageScale}
             style:width={fitViewportHeight ? `${stageWidth}px` : '100%'}
             style:min-height={fillsWindow ? `${stageGeometry.stageHeight}px` : undefined}
-            style:zoom={fitViewportHeight ? stageScale * editZoom : undefined}
-            style:--edit-control-zoom={1 / (stageScale * editZoom)}
+            style:zoom={fitViewportHeight ? stageScale : undefined}
+            style:--edit-control-zoom={1 / stageScale}
           >
             {#if pipError}
               <Banner
@@ -1119,8 +1133,10 @@
               text={appearance}
               textSaveFailed={appearanceSaveFailed}
               {windowOpacity}
+              hudScale={activeDisplay.look.scale}
               ontext={changeAppearance}
               onopacity={(value) => session.updateDesktopSettings({ windowOpacity: value })}
+              onhudscale={changeHudScale}
               onclose={() => (appearanceOpen = false)}
             />
           {/if}

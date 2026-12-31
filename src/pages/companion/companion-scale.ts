@@ -22,6 +22,8 @@ export interface CompanionStageInput {
   layout: CompanionStageLayout;
   /** Leave out for views that stretch to `stageHeight`, or their own height feeds back into the zoom. */
   naturalHeight?: number;
+  /** Multiplier applied on top of automatic stage fit (1 = 100%). */
+  userScale?: number;
 }
 
 export interface CompanionStageGeometry {
@@ -64,7 +66,8 @@ export function computeCompanionStageGeometry({
   availWidth,
   availHeight,
   layout,
-  naturalHeight
+  naturalHeight,
+  userScale = 1
 }: CompanionStageInput): CompanionStageGeometry {
   const usableW = Math.max(240, availWidth - COMPANION_STAGE_PAD_X);
   const usableH = Math.max(240, availHeight - COMPANION_STAGE_PAD_Y);
@@ -72,11 +75,18 @@ export function computeCompanionStageGeometry({
   const designWidth = layout === 'wide' ? COMPANION_DESIGN_WIDTH : COMPANION_TALL_DESIGN_WIDTH;
   const contentHeight = naturalHeight ?? FILLED_HEIGHT[layout];
   const fit = Math.min(usableW / designWidth, usableH / contentHeight);
-  const scale = Math.floor(Math.max(1, Math.min(MAX_STAGE_SCALE, fit)) * 1000) / 1000;
+  const baseScale = Math.max(1, Math.min(MAX_STAGE_SCALE, fit));
+  const multiplier = Number.isFinite(userScale) && userScale > 0 ? userScale : 1;
+  const scale =
+    Math.floor(Math.max(0.2, Math.min(MAX_STAGE_SCALE * 2, baseScale * multiplier)) * 1000) / 1000;
+  const maxStageWidth =
+    multiplier < 1
+      ? Math.ceil(COMPANION_MAX_STAGE_WIDTH / Math.max(0.2, multiplier))
+      : COMPANION_MAX_STAGE_WIDTH;
 
   return {
     scale,
-    stageWidth: Math.min(COMPANION_MAX_STAGE_WIDTH, Math.floor(usableW / scale)),
+    stageWidth: Math.min(maxStageWidth, Math.floor(usableW / scale)),
     stageHeight: Math.floor(usableH / scale)
   };
 }

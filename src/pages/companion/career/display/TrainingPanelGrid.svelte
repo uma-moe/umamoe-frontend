@@ -470,6 +470,8 @@
     const start = base[block];
     if (!start || drag || !event.isPrimary || event.button !== 0) return;
 
+    event.preventDefault();
+    window.getSelection?.()?.removeAllRanges();
     const bounds = root.getBoundingClientRect();
     const zoom = bounds.width / root.offsetWidth;
     const point = { x: event.clientX, y: event.clientY };
@@ -710,6 +712,8 @@
   onpointerup={drop}
   onpointercancel={cancelDrag}
   onlostpointercapture={cancelDrag}
+  ondragstart={(event) => editing && event.preventDefault()}
+  onselectstart={(event) => editing && event.preventDefault()}
   onpointerleave={() => {
     hovered = undefined;
     partOutline = undefined;

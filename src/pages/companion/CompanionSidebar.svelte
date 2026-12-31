@@ -196,6 +196,7 @@
     class="handle"
     class:left={side === 'left'}
     class:disconnected={!isConnected}
+    data-overlay-interactive
     hidden={isShown}
     aria-label={status ? `Open Companion menu, ${status}` : 'Open Companion menu'}
     aria-controls={id}
@@ -218,6 +219,7 @@
   class:left={side === 'left'}
   class:floating={autoHide}
   class:shown={isShown}
+  data-overlay-interactive
   aria-label="Companion"
   inert={!isShown}
   onpointerenter={keepOpen}
