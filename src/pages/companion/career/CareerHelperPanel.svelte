@@ -174,6 +174,7 @@
     type LoopPresetSkillBucket,
     type SparkSkillPreset
   } from './spark-presets';
+  import { createCareerTarget } from './career-target';
   import {
     decodeChoiceRewardOptions,
     loadLocalAssetIndex,
@@ -1350,7 +1351,14 @@
               choiceRewards: eventCatalog.choiceRewards,
               supportCardCharaIds: eventSupportCharaIds
             },
-            chainStepLabel
+            chainStepLabel,
+            target: activeCareerSetup
+              ? createCareerTarget({
+                  setup: activeCareerSetup,
+                  skillList: activeLoopPreset,
+                  skills: names.skills
+                })
+              : null
           })
         : null;
 
