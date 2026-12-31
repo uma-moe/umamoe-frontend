@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockOwnerProfile, mockResources } from './fixtures/api';
-import { hudEditor } from './fixtures/hud-editor';
+import { openCompanionMenu, openFromCompanionMenu } from './fixtures/companion-menu';
 
 test.beforeEach(async ({ page }) => {
   await mockAdvertising(page);
@@ -23,33 +23,57 @@ async function checkHeader(page: Page, { races = false } = {}) {
   expect(await bar.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
 }
 
-test('Companion navigation stays full size above the scrolling layout editor', async ({ page }) => {
-  const width = page.viewportSize()?.width ?? 1280;
-  await page.setViewportSize({ width, height: 360 });
+for (const { width, height } of [
+  { width: 460, height: 800 },
+  { width: 660, height: 620 },
+  { width: 1300, height: 1000 }
+]) {
+  test(`a career turn uses the whole window and keeps the sections in a menu at ${width}x${height}`, async ({
+    page
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/companion/career?sample=1');
+    const menuButton = page.getByRole('button', { name: /^Companion menu/ });
+    await expect(menuButton).toBeInViewport({ ratio: 1, timeout: 15_000 });
+    await expect(page.locator('.companion-chrome-bar')).toHaveCount(0);
+
+    const log = page.getByRole('button', { name: 'Turn log' });
+    await log.scrollIntoViewIfNeeded();
+    await expect(log).toBeInViewport({ ratio: 1 });
+    await log.click({ trial: true });
+
+    const menu = await openCompanionMenu(page);
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await expect(menu.getByRole('menuitemradio', { name: 'Career Helper' })).toBeChecked();
+    for (const name of ['Sign In', 'Appearance']) {
+      await expect(menu.getByRole('menuitem', { name })).toBeVisible();
+    }
+
+    await menu.getByRole('menuitemradio', { name: 'Runs' }).click();
+    await expect(page).toHaveURL(/\/companion\/runs/);
+    await checkHeader(page);
+
+    const sections = page.getByRole('tablist', { name: 'Companion sections' });
+    await sections.getByRole('tab', { name: 'Career' }).click();
+    await expect(menuButton).toBeVisible();
+    await expect(page.locator('.companion-chrome-bar')).toHaveCount(0);
+  });
+}
+
+test('the Companion menu stays available when the turn header is only a summary', async ({
+  page
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'uma:companion-training-display-v1',
+      JSON.stringify({ cards: { header: { detail: 'summary' } } })
+    )
+  );
   await page.goto('/companion/career?sample=1');
 
-  const edit = page.getByRole('button', { name: 'Edit layout', exact: true });
-  await expect(edit).toBeVisible({ timeout: 15_000 });
-  await checkHeader(page);
-  const bar = page.locator('.companion-chrome-bar');
-  const before = await bar.boundingBox();
-  await edit.click();
+  await openFromCompanionMenu(page, 'Setup');
 
-  const viewport = page.locator('.companion-viewport');
-  await viewport.evaluate((node) => node.scrollTo(0, node.scrollHeight));
-  await expect.poll(() => viewport.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-  await checkHeader(page);
-  expect(await bar.boundingBox()).toEqual(before);
-  await expect(bar.getByRole('button', { name: 'Appearance' })).toBeInViewport();
-
-  const gap = await hudEditor(page).evaluate((node) => {
-    const header = document.querySelector('.companion-chrome-bar');
-    if (!header) throw new Error('Missing Companion navigation');
-
-    return node.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
-  });
-  expect(gap).toBeGreaterThanOrEqual(-1);
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page).toHaveURL(/\/companion\/setup/);
 });
 
 test('all sections remain reachable while reading long pages at the narrowest width', async ({
