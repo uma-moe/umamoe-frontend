@@ -1,4 +1,12 @@
 .training-row {
+  --hud-surface-card: var(--card-surface-bg);
+  --hud-surface-2: var(--surface-2);
+  --hud-surface-3: var(--surface-3);
+  --hud-factor-field-bg: var(--factor-field-bg);
+  --hud-bg-secondary: var(--bg-secondary);
+  --hud-bg-tertiary: var(--bg-tertiary);
+  --hud-bg-quaternary: var(--bg-quaternary);
+  --hud-component-bg: var(--component-bg);
   display: flex;
   min-width: 0;
   align-items: stretch;

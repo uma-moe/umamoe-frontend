@@ -17,7 +17,8 @@ import {
 } from './training-display';
 import { energyWidget } from '../widgets/widget-example';
 import { copyToFamily, resetPanel } from './hud-options';
-import { hudScaleFactor } from './hud-look';
+import { blockStyle, isBlockTranslucent } from './block-style';
+import { hudScaleFactor, lookStyle, readLook } from './hud-look';
 import { HUD_PARTS } from './hud-parts';
 import { splitStats } from './training-grid';
 
@@ -504,5 +505,19 @@ describe('Saved HUD layouts', () => {
     expect(hudScaleFactor(0)).toBe(0.2);
     expect(hudScaleFactor(75)).toBe(0.75);
     expect(hudScaleFactor(200)).toBe(2);
+  });
+
+  it('propagates card and backdrop translucency to nested surface opacity variables', () => {
+    expect(isBlockTranslucent(undefined, 100)).toBe(false);
+    expect(isBlockTranslucent(undefined, 40)).toBe(true);
+    expect(isBlockTranslucent({ fill: '#111111' }, 40)).toBe(false);
+    expect(isBlockTranslucent({ fillOpacity: 0 }, 100)).toBe(true);
+    expect(isBlockTranslucent({ fillOpacity: 100 }, 0)).toBe(false);
+
+    expect(blockStyle({ fillOpacity: 35 })).toContain('--block-surface-opacity: 35%');
+    expect(blockStyle({ fillOpacity: 0 })).toContain(
+      'var(--hud-surface-card, var(--card-surface-bg))'
+    );
+    expect(lookStyle(readLook({ backdrop: 40 }))).toContain('--hud-block-surface-opacity: 40%');
   });
 });

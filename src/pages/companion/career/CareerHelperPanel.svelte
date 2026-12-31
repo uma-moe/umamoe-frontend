@@ -3128,6 +3128,8 @@
       <TrainingLayout
         layout={stageLayout}
         cards={display.cards}
+        backdrop={display.look.backdrop}
+        hudScale={display.look.scale}
         selected={selectedBlock}
         onselect={onSelectBlock}
         names={partNames}

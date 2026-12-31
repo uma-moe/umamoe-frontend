@@ -1,8 +1,35 @@
 [data-training-block] {
-  background: var(--block-fill, var(--card-surface-bg));
+  --surface-opacity: var(--block-surface-opacity, var(--hud-block-surface-opacity, 100%));
+  background: var(--block-fill, var(--hud-surface-card, var(--card-surface-bg)));
   outline: var(--block-border-width, 1px) solid var(--block-border-color, var(--border-subtle));
   outline-offset: calc(-1 * var(--block-border-width, 1px));
   border-radius: var(--block-radius, 0);
+}
+
+[data-training-block][data-translucent] {
+  --card-surface-bg: transparent;
+  --surface-2: color-mix(in srgb, var(--hud-surface-2) var(--surface-opacity), transparent);
+  --surface-3: color-mix(in srgb, var(--hud-surface-3) var(--surface-opacity), transparent);
+  --factor-field-bg: color-mix(
+    in srgb,
+    var(--hud-factor-field-bg) var(--surface-opacity),
+    transparent
+  );
+  --bg-secondary: color-mix(in srgb, var(--hud-bg-secondary) var(--surface-opacity), transparent);
+  --bg-tertiary: color-mix(in srgb, var(--hud-bg-tertiary) var(--surface-opacity), transparent);
+  --bg-quaternary: color-mix(in srgb, var(--hud-bg-quaternary) var(--surface-opacity), transparent);
+  --component-bg: color-mix(in srgb, var(--hud-component-bg) var(--surface-opacity), transparent);
+}
+
+[data-training-block][data-translucent] :global([popover]:popover-open) {
+  --card-surface-bg: var(--hud-surface-card);
+  --surface-2: var(--hud-surface-2);
+  --surface-3: var(--hud-surface-3);
+  --factor-field-bg: var(--hud-factor-field-bg);
+  --bg-secondary: var(--hud-bg-secondary);
+  --bg-tertiary: var(--hud-bg-tertiary);
+  --bg-quaternary: var(--hud-bg-quaternary);
+  --component-bg: var(--hud-component-bg);
 }
 
 [data-training-block] :global(:is(.panel-viewport, .panel-body, .widget-viewport)) {
