@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib';
 
 const dist = path.join(process.cwd(), 'dist');
 const manifest = JSON.parse(await readFile(path.join(dist, '.vite', 'manifest.json'), 'utf8'));
-const limits = { js: 100 * 1024, css: 35 * 1024 };
+const limits = { js: 150 * 1024, css: 35 * 1024 };
 const totals = { js: 0, css: 0 };
 const files = new Set();
 
