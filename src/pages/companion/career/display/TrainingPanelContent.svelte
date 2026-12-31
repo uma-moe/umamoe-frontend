@@ -13,11 +13,22 @@
     card?: CardPreferences;
     editing: boolean;
     headerWithoutStats?: boolean;
+    /** The height in the layout. A panel that grows past it for its content keeps the same zoom. */
+    savedHeight?: number;
     onedit: () => void;
     children: Snippet;
   }
 
-  let { block, summary, card, editing, headerWithoutStats, onedit, children }: Props = $props();
+  let {
+    block,
+    summary,
+    card,
+    editing,
+    headerWithoutStats,
+    savedHeight = Infinity,
+    onedit,
+    children
+  }: Props = $props();
 
   const id = $props.id();
   let viewport: HTMLDivElement;
@@ -30,7 +41,9 @@
 
   const name = $derived(blockLabel(block));
   const content = $derived(headerWithoutStats ? 'status' : block);
-  const fit = $derived(fitTrainingPanel(content, width, height, card?.detail));
+  const fit = $derived(
+    fitTrainingPanel(content, width, Math.min(height, savedHeight), card?.detail)
+  );
   const fullSize = $derived.by(() => {
     if (card?.detail !== 'full') return undefined;
     if (content !== 'status' && isHudPart(content)) {
