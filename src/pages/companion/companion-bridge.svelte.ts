@@ -82,7 +82,8 @@ import {
   type LiveTrainingTurnPayload,
   type PreCareerHighlightCommandPayload,
   type ScreenshotHotkey,
-  type ScreenshotLayout
+  type ScreenshotLayout,
+  type UploadHealth
 } from './companion-live-state';
 import { handleCompanionScreenshotRequest } from './screenshot-worker';
 import {
@@ -304,6 +305,17 @@ export class CompanionBridgeSession {
   /** Uploads of a trainer that was not linked wait in Umapyon until then. */
   announceLinkedTrainer(): boolean {
     return this.#sendCommand({ type: 'companion.links_changed' });
+  }
+
+  setUploadHealth(health: UploadHealth): void {
+    if (!this.desktopStatus) return;
+
+    this.desktopStatus = {
+      ...this.desktopStatus,
+      uploadHealth: health,
+      uploadLabel: health.label || this.desktopStatus.uploadLabel
+    };
+    this.#scheduleStateBroadcast();
   }
 
   updateDesktopSettings(patch: DesktopSettingsPatch): boolean {

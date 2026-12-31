@@ -14,7 +14,15 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import EmptyState from '@/components/feedback/EmptyState.svelte';
   import ScenarioTotals from './runs/ScenarioTotals.svelte';
+  import LocalCareersPanel from './runs/LocalCareersPanel.svelte';
+  import { diffLocalCareers, type LocalCareerDiffItem } from './runs/local-careers';
   import { historyRun, orderOptions, runsOnPage } from './runs/history-page';
+  import UploadHealthNotice from '@/pages/companion/connection/UploadHealthNotice.svelte';
+  import {
+    getUploadStatus,
+    listLocalCareers
+  } from '@/pages/companion/connection/umapyon-uploads-client';
+  import type { UploadHealth } from '@/pages/companion/connection/upload-health';
   import { scenarios } from '@/lib/game-data/scenarios';
   import { loadProfileCatalog } from '@/lib/game-data/profile/profile-catalog';
   import { companionRepository, type RunListFilters } from '@/pages/companion/companion-repository';
@@ -71,6 +79,12 @@
   let selected = $state.raw<{ run: RunSummary; name: string } | null>(null);
   let showLuck = $state(false);
   let showHistory = $state(false);
+  let localOrigin = $state<string | null>(null);
+  let uploadHealth = $state<UploadHealth | null>(null);
+  let missingLocalCareers = $state.raw<LocalCareerDiffItem[]>([]);
+  let lastLocalAccountId = '';
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  const localDiffCloudLimit = 100;
   const view = $derived(mode === 'runs' && router.route.search.view === 'luck' ? 'luck' : 'runs');
   const scores = loadLogScores(() => mode === 'runs' && showHistory);
   const catalog = $derived.by(() => {
@@ -143,6 +157,42 @@
     else sharing.changes.clear();
   }
 
+  function scheduleHistoryRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      refreshTimer = undefined;
+      refreshHistory();
+    }, 1200);
+  }
+
+  async function loadLocalUmapyonRuns(owner: string, signal: AbortSignal): Promise<void> {
+    const [statusResult, careersResult] = await Promise.all([
+      getUploadStatus({ signal }),
+      listLocalCareers({ signal })
+    ]);
+    if (signal.aborted) return;
+
+    localOrigin = statusResult?.origin ?? careersResult?.origin ?? null;
+    uploadHealth = statusResult?.health ?? null;
+
+    const careers = careersResult?.data.careers ?? [];
+    if (careers.length === 0) {
+      missingLocalCareers = [];
+      return;
+    }
+
+    try {
+      const cloudRuns = await companionRepository.listRuns(owner, { limit: localDiffCloudLimit });
+      if (signal.aborted) return;
+
+      missingLocalCareers = diffLocalCareers(careers, cloudRuns, {
+        windowExhausted: cloudRuns.length >= localDiffCloudLimit
+      });
+    } catch {
+      if (!signal.aborted) missingLocalCareers = [];
+    }
+  }
+
   function clearRunFilters() {
     pageSearch = '';
     if (filtered) applyFilters({});
@@ -201,6 +251,22 @@
         if (!signal.aborted) replayResults = new Map();
       });
   });
+
+  $effect(() => {
+    if (mode !== 'runs' || !showHistory || offset !== 0) return;
+
+    attempt;
+    const owner = accountId;
+    if (owner !== lastLocalAccountId) {
+      lastLocalAccountId = owner;
+      missingLocalCareers = [];
+    }
+
+    const signal = getAbortSignal();
+    void loadLocalUmapyonRuns(owner, signal);
+  });
+
+  $effect(() => () => clearTimeout(refreshTimer));
 
   // Keep the first view mounted so returning does not restart the history and luck requests.
   $effect(() => {
@@ -416,6 +482,20 @@
       hidden={view === 'luck'}
       class="history-sections"
     >
+      {#if mode === 'runs'}
+        <UploadHealthNotice
+          health={uploadHealth}
+          origin={localOrigin ?? undefined}
+          onUpdated={(next) => (uploadHealth = next)}
+        />
+        <LocalCareersPanel
+          items={missingLocalCareers}
+          {accountId}
+          origin={localOrigin ?? undefined}
+          {characters}
+          onUploaded={scheduleHistoryRefresh}
+        />
+      {/if}
       <Card padding="sm">
         {#await request}
           <Spinner

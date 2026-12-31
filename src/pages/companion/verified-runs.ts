@@ -16,7 +16,8 @@ const RUN_REASONS: Record<string, string> = {
   gains_unexplained: 'the stats do not match the turns',
   official_differs: 'the Uma has other values on the official server',
   rating_wrong: 'the rating does not match the finished Uma',
-  rating_unknown: 'uma.moe does not know this rating yet'
+  rating_unknown: 'uma.moe does not know this rating yet',
+  local_archive: 'uploaded from a local archive'
 };
 
 const RACE_REASONS: Record<string, string> = {

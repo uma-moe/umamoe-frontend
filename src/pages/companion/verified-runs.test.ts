@@ -9,6 +9,9 @@ it('gives one result and says why a run is not verified', () => {
   expect(
     runVerificationText({ verification: 'unverified', verification_reason: 'official_differs' })
   ).toBe('Not verified: the Uma has other values on the official server');
+  expect(
+    runVerificationText({ verification: 'unverified', verification_reason: 'local_archive' })
+  ).toBe('Not verified: uploaded from a local archive');
   expect(runVerificationText({ verification: 'unverified', verification_reason: 'new' })).toBe(
     'Not verified'
   );
