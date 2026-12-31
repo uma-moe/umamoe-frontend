@@ -358,6 +358,20 @@
     };
   });
 
+  // The sidebar opens feedback while it is visible. This copy loads only from the menu.
+  let FeedbackDialog =
+    $state<typeof import('@/components/feedback/SuggestionDialog.svelte').default>();
+  let feedbackOpen = $state(false);
+
+  async function openFeedback(): Promise<void> {
+    try {
+      FeedbackDialog ??= (await import('@/components/feedback/SuggestionDialog.svelte')).default;
+      feedbackOpen = true;
+    } catch (error: unknown) {
+      console.warn('Feedback could not be loaded. Opening it again will retry.', error);
+    }
+  }
+
   function trackHeaderMenu(node: HTMLElement) {
     const observer = new IntersectionObserver(
       ([entry]) => (isHeaderMenuVisible = (entry?.intersectionRatio ?? 0) >= 0.9),
@@ -825,8 +839,16 @@
     onAppearance={() => (appearanceOpen = true)}
     onWindowAction={(action) => session.sendWindowAction(action)}
     onFloat={() => void handleOpenPip()}
+    onFeedback={() => void openFeedback()}
   />
 {/snippet}
+
+{#if FeedbackDialog}
+  <FeedbackDialog
+    bind:open={feedbackOpen}
+    companion
+  />
+{/if}
 
 {#snippet headerMenu()}
   <div {@attach trackHeaderMenu}>

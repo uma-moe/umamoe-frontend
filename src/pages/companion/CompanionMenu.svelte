@@ -1,6 +1,5 @@
 <script lang="ts">
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
-  import { requestFeedback } from '@/layouts/feedback-request';
   import { verifiedTrainerOptions } from '@/lib/profile/trainer-name';
   import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
   import type { LinkedAccount } from '@/services/auth/auth-types';
@@ -26,6 +25,7 @@
     onAppearance: () => void;
     onWindowAction: (action: DesktopWindowAction) => void;
     onFloat: () => void;
+    onFeedback: () => void;
   }
 
   let {
@@ -38,7 +38,8 @@
     onSelectTab,
     onAppearance,
     onWindowAction,
-    onFloat
+    onFloat,
+    onFeedback
   }: Props = $props();
 
   type MenuEntry = MenuItem & { run?: () => void };
@@ -108,7 +109,7 @@
     ...($sidebarHidden
       ? [
           { id: 'home', label: 'uma.moe home', icon: 'home', href: '/' } as const,
-          { id: 'feedback', label: 'Send feedback', icon: 'send', run: requestFeedback } as const
+          { id: 'feedback', label: 'Send feedback', icon: 'send', run: onFeedback } as const
         ]
       : [])
   ]);

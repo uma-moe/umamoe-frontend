@@ -26,7 +26,6 @@
   import { afterPageReady } from '@/routes/after-page-paint';
   import { browserProofPort } from '@/services/http/browser-proof';
   import type { ShellDecorationTargets } from './christmas/decorate-shell';
-  import { onFeedbackRequest } from './feedback-request';
   import { syncAdPlaceholders } from '@/services/ads/ad-placeholders';
 
   interface Props {
@@ -243,8 +242,6 @@
       console.warn('Feedback could not be loaded. Opening it again will retry.', error);
     }
   }
-
-  onMount(() => onFeedbackRequest(() => void openFeedback()));
 
   onMount(() => {
     const port = browserProofPort;
