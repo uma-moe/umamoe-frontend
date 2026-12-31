@@ -29,8 +29,6 @@ export interface CanvasSurface {
 
 export class HudCanvas {
   surface = $state.raw<CanvasSurface>();
-  /** Tabs, account and window controls. The page header is hidden while a career turn is on screen. */
-  pageMenu = $state.raw<Snippet>();
 }
 
 export const [getHudCanvas, setHudCanvas] = createContext<HudCanvas>();

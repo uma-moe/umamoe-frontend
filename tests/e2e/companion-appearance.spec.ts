@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { openFromCompanionMenu } from './fixtures/companion-menu';
+import { openSidebarInCareer } from './fixtures/companion-sidebar';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
 import { hudEditor, selectBlock } from './fixtures/hud-editor';
 
@@ -159,7 +159,7 @@ test('matrix partner portraits share a row with room for their bond values at 13
   }
 });
 
-test('Appearance resizes HUD text, remembers weight and opens from the Companion menu', async ({
+test('Appearance resizes HUD text, remembers weight and opens from the sidebar', async ({
   page
 }) => {
   await page.goto('/companion/career?sample=1');
@@ -171,7 +171,7 @@ test('Appearance resizes HUD text, remembers weight and opens from the Companion
   const bold = dialog.getByRole('radio', { name: 'Bold' });
   const done = dialog.getByRole('button', { name: 'Done' });
 
-  await openFromCompanionMenu(page, 'Appearance');
+  await (await openSidebarInCareer(page)).getByRole('button', { name: 'Appearance' }).click();
   await expect(dialog.getByRole('slider', { name: 'Window opacity' })).toBeDisabled();
   await size.fill('99');
   await size.blur();
@@ -185,7 +185,7 @@ test('Appearance resizes HUD text, remembers weight and opens from the Companion
   await expect(label).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => textWidth(label)).toBeGreaterThan(initialWidth * 1.1);
 
-  await openFromCompanionMenu(page, 'Settings');
+  await (await openSidebarInCareer(page)).getByRole('tab', { name: 'Settings' }).click();
   await page.getByRole('main').getByRole('button', { name: 'Appearance', exact: true }).click();
   await expect(bold).toBeChecked();
   await expect(size).toHaveValue('20');

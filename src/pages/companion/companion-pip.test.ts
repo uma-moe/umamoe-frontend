@@ -261,29 +261,6 @@ describe('Companion capability gating and Float control rendering', () => {
     expect(screen.getByRole('radio', { name: /Career Profile pane/ })).toBeTruthy();
   });
 
-  it('renders Float on top only when showFloatControl is true and triggers onFloat', async () => {
-    const onFloat = vi.fn();
-    const { rerender } = render(CompanionChromeHeader, {
-      activeTab: 'career',
-      connectionState: 'not-installed',
-      showFloatControl: true,
-      onFloat
-    });
-
-    const floatButton = screen.getByRole('button', { name: 'Float on top' });
-    expect(floatButton.querySelector('.companion-float-label')).not.toBeNull();
-    await fireEvent.click(floatButton);
-    expect(onFloat).toHaveBeenCalledTimes(1);
-
-    await rerender({
-      activeTab: 'career',
-      connectionState: 'not-installed',
-      showFloatControl: false,
-      onFloat
-    });
-    expect(screen.queryByRole('button', { name: 'Float on top' })).toBeNull();
-  });
-
   it('filters Career Slot from CompanionBridgePanel layout options only when careerSlot is false', async () => {
     const transport = new StubTransport();
     const session = new CompanionBridgeSession(transport, false, async () => {
