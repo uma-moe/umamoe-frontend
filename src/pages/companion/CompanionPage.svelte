@@ -66,7 +66,10 @@
   import { UmapyonConnection } from './connection/umapyon-connection.svelte';
   import UmapyonNotice from './connection/UmapyonNotice.svelte';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
-  import CompanionChromeHeader, { type CompanionTab } from './CompanionChromeHeader.svelte';
+  import CompanionChromeHeader from './CompanionChromeHeader.svelte';
+  import CompanionMenu from './CompanionMenu.svelte';
+  import type { CompanionTab } from './companion-navigation';
+  import { sidebarHidden } from './companion-sidebar';
   import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
@@ -143,7 +146,7 @@
   let sidebarWidth = $state(0);
   let bodyWidth = $state(1000);
   let editOnOpen = $state(false);
-  let widgetInEditor = $state.raw<{ id?: WidgetId }>({});
+  let widgetToEdit = $state<WidgetId>();
   let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
   let pipOpening = $state(false);
@@ -154,6 +157,7 @@
 
   const layoutHistory = new LayoutHistory();
   const canvas = new HudCanvas();
+  canvas.pageMenu = headerMenu;
   setHudCanvas(canvas);
   const session = new CompanionBridgeSession();
   const umapyon = new UmapyonConnection(session);
@@ -206,7 +210,7 @@
     layoutHistory.start(JSON.stringify(displayDraft));
     editSource = source;
     editorTab = 'widgets';
-    widgetInEditor = {};
+    widgetToEdit = undefined;
     editOnOpen = false;
     editingLayout = true;
   }
@@ -344,6 +348,49 @@
       naturalHeight: fillsWindow ? undefined : (layoutFitHeight ?? stageNaturalHeight) + 2
     })
   );
+  const isPlayingTurn = $derived(
+    activeTab === 'career' && careerCockpitActive && careerEndView === null
+  );
+  // The turn header scrolls away, so the menu moves to the corner of the window until it is back.
+  let isHeaderMenuVisible = $state(true);
+  const floatsMenu = $derived(isPlayingTurn && !editingLayout && !isHeaderMenuVisible);
+
+  $effect(() => {
+    if (!isPlayingTurn || !$sidebarHidden) return;
+
+    document.documentElement.dataset.companionSidebar = 'hidden';
+    return () => {
+      delete document.documentElement.dataset.companionSidebar;
+    };
+  });
+
+  // The sidebar opens feedback while it is visible. This copy loads only from the menu.
+  let FeedbackDialog =
+    $state<typeof import('@/components/feedback/SuggestionDialog.svelte').default>();
+  let feedbackOpen = $state(false);
+
+  async function openFeedback(): Promise<void> {
+    try {
+      FeedbackDialog ??= (await import('@/components/feedback/SuggestionDialog.svelte')).default;
+      feedbackOpen = true;
+    } catch (error: unknown) {
+      console.warn('Feedback could not be loaded. Opening it again will retry.', error);
+    }
+  }
+
+  function trackHeaderMenu(node: HTMLElement) {
+    const observer = new IntersectionObserver(
+      ([entry]) => (isHeaderMenuVisible = (entry?.intersectionRatio ?? 0) >= 0.9),
+      { threshold: 0.9 }
+    );
+    observer.observe(node);
+
+    return () => {
+      observer.disconnect();
+      isHeaderMenuVisible = false;
+    };
+  }
+
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
   const stageWidth = $derived(stageGeometry.stageWidth);
   const stageScale = $derived(fitViewportHeight ? stageGeometry.scale : 1);
@@ -786,6 +833,35 @@
   }
 </script>
 
+{#snippet companionMenu()}
+  <CompanionMenu
+    {activeTab}
+    connectionState={session.connectionState}
+    desktopStatus={session.desktopStatus}
+    {verifiedAccounts}
+    bind:selectedAccountId
+    {canFloat}
+    onSelectTab={selectTab}
+    onAppearance={() => (appearanceOpen = true)}
+    onWindowAction={(action) => session.sendWindowAction(action)}
+    onFloat={() => void handleOpenPip()}
+    onFeedback={() => void openFeedback()}
+  />
+{/snippet}
+
+{#if FeedbackDialog}
+  <FeedbackDialog
+    bind:open={feedbackOpen}
+    companion
+  />
+{/if}
+
+{#snippet headerMenu()}
+  <div {@attach trackHeaderMenu}>
+    {@render companionMenu()}
+  </div>
+{/snippet}
+
 <svelte:window
   onresize={measureViewport}
   onkeydown={handleEditorKeys}
@@ -823,23 +899,32 @@
         </div>
       </main>
     {:else}
-      <CompanionChromeHeader
-        {activeTab}
-        {hasLiveCareer}
-        {liveTurnNumber}
-        connectionState={session.connectionState}
-        desktopStatus={session.desktopStatus}
-        {verifiedAccounts}
-        bind:selectedAccountId
-        headingId="companion-page-title"
-        isPrimaryHeading
-        compact={stageLayout === 'tall'}
-        showFloatControl={canFloat}
-        onSelectTab={selectTab}
-        onAppearance={() => (appearanceOpen = true)}
-        onWindowAction={(action: DesktopWindowAction) => session.sendWindowAction(action)}
-        onFloat={() => void handleOpenPip()}
-      />
+      {#if isPlayingTurn}
+        <h1
+          id="companion-page-title"
+          class="sr-only"
+        >
+          Companion
+        </h1>
+      {:else}
+        <CompanionChromeHeader
+          {activeTab}
+          {hasLiveCareer}
+          {liveTurnNumber}
+          connectionState={session.connectionState}
+          desktopStatus={session.desktopStatus}
+          {verifiedAccounts}
+          bind:selectedAccountId
+          headingId="companion-page-title"
+          isPrimaryHeading
+          compact={stageLayout === 'tall'}
+          showFloatControl={canFloat}
+          onSelectTab={selectTab}
+          onAppearance={() => (appearanceOpen = true)}
+          onWindowAction={(action: DesktopWindowAction) => session.sendWindowAction(action)}
+          onFloat={() => void handleOpenPip()}
+        />
+      {/if}
       <div
         class="companion-body"
         bind:clientWidth={bodyWidth}
@@ -870,7 +955,7 @@
                   onstats={arrangeStats}
                   oneditcode={() => {
                     if (selectedBlock && isWidgetId(selectedBlock)) {
-                      widgetInEditor = { id: selectedBlock };
+                      widgetToEdit = selectedBlock;
                       selectBlock(undefined);
                     }
                   }}
@@ -884,15 +969,14 @@
               {:else if editorTab === 'look'}
                 <LookEditor bind:draft={displayDraft} />
               {:else}
-                {#key widgetInEditor}
-                  <HudPalette
-                    widgets={displayDraft.widgets}
-                    source={editSource}
-                    editing={widgetInEditor.id}
-                    onselect={selectBlock}
-                    onwidgets={applyWidgets}
-                  />
-                {/key}
+                <HudPalette
+                  widgets={displayDraft.widgets}
+                  source={editSource}
+                  editing={widgetToEdit}
+                  oneditclose={() => (widgetToEdit = undefined)}
+                  onselect={selectBlock}
+                  onwidgets={applyWidgets}
+                />
               {/if}
             </HudSidebar>
           </div>
@@ -900,6 +984,7 @@
         <div
           bind:this={viewportEl}
           class="companion-viewport"
+          class:has-floating-menu={floatsMenu}
         >
           <main
             bind:this={stageEl}
@@ -1098,6 +1183,11 @@
             />
           {/if}
         </div>
+        {#if floatsMenu}
+          <div class="floating-menu">
+            {@render companionMenu()}
+          </div>
+        {/if}
         {#if editingLayout && previewingLayout}
           <div class="preview-bar">
             <Button

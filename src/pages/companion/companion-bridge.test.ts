@@ -1478,7 +1478,7 @@ describe('CompanionBridgeSession', () => {
         choice_count: 2,
         choice_numbers: [1, 2],
         choices: [
-          { choice_number: 1, label: 'Push harder', prediction_mark: 1 },
+          { choice_number: 1, label: 'Push <i>harder</i>', prediction_mark: 1 },
           { choice_number: 2, label: 'Take a breather', prediction_mark: 2 }
         ]
       }

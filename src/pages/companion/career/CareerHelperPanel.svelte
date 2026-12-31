@@ -31,6 +31,7 @@
     partDefinition,
     type HudPart
   } from './display/hud-parts';
+  import { getHudCanvas } from './display/hud-canvas.svelte';
   import { measureTrainingGrid } from './display/measure-grid';
   import {
     isSection,
@@ -174,6 +175,7 @@
     type LoopPresetSkillBucket,
     type SparkSkillPreset
   } from './spark-presets';
+  import { createCareerTarget } from './career-target';
   import {
     decodeChoiceRewardOptions,
     loadLocalAssetIndex,
@@ -293,6 +295,8 @@
     onCockpitActiveChange,
     onCareerEndViewChange
   }: Props = $props();
+
+  const canvas = getHudCanvas();
 
   let localCatalog = $state.raw<LocalMasterCatalogData | null>(null);
   let localAssets = $state.raw<LocalAssetIndex>({ chara: new Set(), venus: new Set() });
@@ -1352,7 +1356,14 @@
               choiceRewards: eventCatalog.choiceRewards,
               supportCardCharaIds: eventSupportCharaIds
             },
-            chainStepLabel
+            chainStepLabel,
+            target: activeCareerSetup
+              ? createCareerTarget({
+                  setup: activeCareerSetup,
+                  skillList: activeLoopPreset,
+                  skills: names.skills
+                })
+              : null
           })
         : null;
 
@@ -2630,6 +2641,7 @@
             items={toolsMenuItems}
             onselect={handleToolSelect}
           />
+          {@render canvas.pageMenu?.()}
         </span>
       {/snippet}
 

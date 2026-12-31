@@ -1,3 +1,4 @@
+import { fuzzyFilter } from '@/lib/fuzzy-search';
 import { skillIcon } from '@/lib/game-assets/art-links';
 import {
   factorImage,
@@ -30,7 +31,7 @@ export interface BrowseableFactor {
   text: string;
   categoryKey: string;
   icon?: string;
-  searchText: string;
+  searchKeywords: string;
 }
 
 export const categoryMetadata: Record<string, CategoryMetadata> = {
@@ -297,7 +298,7 @@ export function buildWhiteFactorCatalog(): {
       text: factor.text,
       categoryKey: key,
       icon,
-      searchText: normalize(`${factor.text} ${metadata.label} ${metadata.detail}`)
+      searchKeywords: `${metadata.label} ${metadata.detail}`
     });
   }
 
@@ -315,14 +316,18 @@ export function matchWhiteFactors(
   categoryKeys: string[],
   family: CategoryFamily | null
 ): BrowseableFactor[] {
-  const search = normalize(searchTerm);
-  return factors.filter((factor) => {
+  const searched = fuzzyFilter(factors, searchTerm, (factor) => ({
+    label: factor.text,
+    keywords: factor.searchKeywords
+  }));
+
+  return searched.filter((factor) => {
     const matchesCategory =
       categoryKeys.length === 0 ||
       categoryKeys.includes(factor.categoryKey) ||
       (factor.categoryKey === 'special-upgraded' && categoryKeys.includes('special'));
 
     const matchesFamily = !family || categoryMetadata[factor.categoryKey]?.family === family;
-    return matchesFamily && matchesCategory && (!search || factor.searchText.includes(search));
+    return matchesFamily && matchesCategory;
   });
 }

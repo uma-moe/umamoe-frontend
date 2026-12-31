@@ -34,7 +34,8 @@ function updateAccounts<T>(request: Promise<T>): Promise<T> {
 
 export const authRepository = {
   me: () => appHttp.request<AuthUser>('/api/auth/me'),
-  deleteAccount: () => appHttp.request<void>('/api/auth/me', { method: 'DELETE' }),
+  deleteAccount: () =>
+    appHttp.request<void>('/api/auth/me', { method: 'DELETE', signOutOnUnauthorized: false }),
   // A loopback login hands the token to Umapyon on that port instead of redirecting this page.
   login: (provider: string, loopback?: { port: number; nonce: string }) =>
     appHttp.request<AuthLoginResponse>(`/api/auth/login/${encodeURIComponent(provider)}`, {

@@ -104,7 +104,7 @@
     });
   });
   const greenOptions = $derived(
-    greenCatalog.filter((option) => !greens.includes(Number(option.value)))
+    greenCatalog.map((option) => ({ ...option, hidden: greens.includes(Number(option.value)) }))
   );
 
   const activeList = $derived(

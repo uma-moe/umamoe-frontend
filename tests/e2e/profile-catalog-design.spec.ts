@@ -75,3 +75,52 @@ test('mission filters stay visible at 320px and guide the trainer to unfinished 
   await expect(page.locator('.catalog .value')).toContainText('1 / 2');
   await expect(page.locator('.catalog .reward')).toContainText('30 Carats');
 });
+
+test('title pages can be linked and a new search or sort starts at the first page', async ({
+  page
+}) => {
+  const titles = Array.from({ length: 100 }, (_, index) => ({
+    id: 900001 + index,
+    name: 'Paged title ' + String(index + 1).padStart(3, '0'),
+    rank: 1,
+    goal: 'Win a race'
+  }));
+  await page.route('**/resources/**/profile_catalog.json*', (route) =>
+    route.fulfill({ json: { ...catalog, titles } })
+  );
+  await page.route(api + 'achievements/*', (route) => route.fulfill({ json: [] }));
+
+  await page.goto(trainer + '/titles');
+  const rows = page.locator('.catalog .identity');
+  const pages = page.getByRole('navigation', { name: 'Titles pages' });
+  const search = page.getByRole('searchbox', { name: 'Search titles' });
+  await expect(rows).toHaveCount(48);
+  await expect(page.getByRole('button', { name: /Show \d+ more/ })).toHaveCount(0);
+
+  await pages.getByRole('button', { name: 'Page 3' }).click();
+  await expect(rows).toHaveCount(4);
+  await expect(rows.first()).toContainText('Paged title 097');
+  await expect(search).toBeInViewport();
+  await expect(page).toHaveURL(/\/titles\?page=3$/);
+
+  await page.reload();
+  await expect(rows.first()).toContainText('Paged title 097');
+
+  await page.getByRole('combobox', { name: 'Sort by' }).click();
+  await page.getByRole('option', { name: 'Name', exact: true }).click();
+  await expect(rows.first()).toContainText('Paged title 001');
+  await expect(page).toHaveURL(/\/titles$/);
+
+  await pages.getByRole('button', { name: 'Next page' }).click();
+  await expect(rows.first()).toContainText('Paged title 049');
+  await search.fill('Paged title 0');
+  await expect(rows.first()).toContainText('Paged title 001');
+  await expect(pages.getByRole('button', { name: 'Page 3' })).toBeVisible();
+
+  await search.fill('Paged title 09');
+  await expect(rows).toHaveCount(10);
+  await expect(pages).toHaveCount(0);
+
+  await page.goto(trainer + '/titles?page=99');
+  await expect(rows.first()).toContainText('Paged title 097');
+});

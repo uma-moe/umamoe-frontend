@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzyFilter } from '@/lib/fuzzy-search';
   import type { MultiRaceAnalysis } from '@/lib/race/multi-race-analysis';
   import { runningStyleName } from '@/lib/race/replay/race-display';
   import Button from '@/components/controls/Button.svelte';
@@ -119,12 +120,10 @@
   const skills = $derived(skillRows(overview, style, skillName, { details: details.values }));
 
   const rows = $derived(
-    skills.filter((row) => {
-      const query = search.trim().toLowerCase();
-      if (query && !row.name.toLowerCase().includes(query) && !String(row.id).includes(query)) {
-        return false;
-      }
-
+    fuzzyFilter(skills, search, (row) => ({
+      label: row.name,
+      keywords: String(row.id)
+    })).filter((row) => {
       if (minDistance !== undefined || maxDistance !== undefined) {
         const mean = typeof row.meanDistance === 'number' ? row.meanDistance : Number.NaN;
         if (!Number.isFinite(mean)) return false;

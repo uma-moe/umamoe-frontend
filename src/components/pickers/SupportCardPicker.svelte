@@ -13,7 +13,7 @@
   import Banner from '../feedback/Banner.svelte';
   import Button from '../controls/Button.svelte';
   import Spinner from '../feedback/Spinner.svelte';
-  import { matchesSupportSearch } from '@/lib/game-data/support-cards/support-card-details';
+  import { fuzzySearch } from '@/lib/fuzzy-search';
   import type { SupportCardPickerOption } from './picker-types';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
 
@@ -105,16 +105,13 @@
   ];
 
   const filtered = $derived(
-    options.filter((option) => {
-      return (
-        matchesSupportSearch(
-          option.searchText ?? `${option.id} ${option.title} ${option.character ?? ''}`,
-          query
-        ) &&
-        (type === 'All' || option.type === type) &&
-        (rarity === 'All' || option.rarity === rarity)
-      );
-    })
+    fuzzySearch(options, query, (option) => ({
+      label: `${option.title} ${option.character ?? ''}`,
+      keywords: option.searchText ?? option.id
+    })).filter(
+      (option) =>
+        (type === 'All' || option.type === type) && (rarity === 'All' || option.rarity === rarity)
+    )
   );
 
   const selected = $derived(

@@ -422,6 +422,19 @@ describe('typed HTTP middleware pipeline', () => {
     expect(onUnauthorized).toHaveBeenCalledWith('/api/auth/me');
   });
 
+  it('keeps the user signed in after a 401 when the request asks for it', async () => {
+    const onUnauthorized = vi.fn();
+    const client = createHttpClient({
+      fetcher: vi.fn().mockResolvedValue(new Response(null, { status: 401 })),
+      onUnauthorized
+    });
+
+    const request = client.request('/api/auth/me', { signOutOnUnauthorized: false });
+
+    await expect(request).rejects.toBeInstanceOf(HttpError);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('supports explicit text and binary response contracts', async () => {
     const fetcher = vi
       .fn()

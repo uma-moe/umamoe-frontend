@@ -1036,12 +1036,29 @@
   transition: background var(--duration-fast);
 }
 
+.action-shard-item.is-goal {
+  background: color-mix(in srgb, var(--hud-good) 18%, transparent);
+  outline: 1px solid var(--hud-good);
+  outline-offset: -1px;
+}
+
+.offers-hidden {
+  margin: 0;
+  padding: 8px;
+  color: var(--color-text-muted);
+  font-size: var(--font-sm);
+}
+
 .action-shard-item.is-clickable {
   cursor: pointer;
 }
 
-.action-shard-item.is-clickable:hover {
+.action-shard-item.is-clickable:not(.is-goal):hover {
   background: color-mix(in srgb, var(--surface-3) 95%, var(--color-primary) 12%);
+}
+
+.action-shard-item.is-goal:hover {
+  background: color-mix(in srgb, var(--hud-good) 26%, transparent);
 }
 
 .action-shard-top {

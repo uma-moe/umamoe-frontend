@@ -92,6 +92,9 @@
     onrefreshroster?: () => void;
   } = $props();
 
+  // The simulator endpoint is not deployed yet, so evaluation is opt-in per build.
+  const evaluationEnabled = import.meta.env.VITE_TT_EVALUATION === 'true';
+
   const controlId = $props.id();
   const compactToolbarQuery = new MediaQuery('max-width: 1023px');
 
@@ -282,11 +285,15 @@
         ? `${preSimStats.styleCollisions}/5 style overlap`
         : `${preSimStats.cleanCategories}/5 unique styles`;
 
+    const unsolvedDetail = evaluationEnabled
+      ? 'Run Evaluate Roster to solve'
+      : 'Roster evaluation is not available yet';
+
     const optimalDetail = optimalResult
       ? optimalResult.netDelta > 0
         ? `${formatSignedInt(optimalResult.netDelta)} pts across ${optimalResult.changedSlots.length} slots`
         : 'Already optimal for current locks'
-      : 'Run Evaluate Roster to solve';
+      : unsolvedDetail;
 
     const upgradeVal = hasAnyEvaluation
       ? String(upgradeSlotCount)
@@ -662,6 +669,10 @@
     }
   }
 
+  const evaluateCategory = evaluationEnabled
+    ? (category: TtCategory) => void runEvaluation(category)
+    : undefined;
+
   async function verifyTeamMatchups() {
     if (evaluating || verifying || !optimalResult) return;
     evalAbort?.abort();
@@ -943,20 +954,22 @@
       </div>
 
       <div class="tt-opt-primary-actions">
-        <Button
-          variant="primary"
-          size="sm"
-          icon="chart"
-          loading={evaluating && evaluatingCategory === null}
-          disabled={evaluating || verifying || allCandidates.length === 0}
-          onclick={() => void runEvaluation()}
-        >
-          {evaluating && evaluatingCategory === null
-            ? 'Evaluating...'
-            : hasEvaluated
-              ? 'Re-evaluate'
-              : 'Evaluate Roster'}
-        </Button>
+        {#if evaluationEnabled}
+          <Button
+            variant="primary"
+            size="sm"
+            icon="chart"
+            loading={evaluating && evaluatingCategory === null}
+            disabled={evaluating || verifying || allCandidates.length === 0}
+            onclick={() => void runEvaluation()}
+          >
+            {evaluating && evaluatingCategory === null
+              ? 'Evaluating...'
+              : hasEvaluated
+                ? 'Re-evaluate'
+                : 'Evaluate Roster'}
+          </Button>
+        {/if}
 
         {#if evaluating || verifying}
           <Button
@@ -1025,101 +1038,103 @@
       </div>
     </header>
 
-    <div class="tt-opt-controls-row">
-      <div class="tt-opt-sims">
-        <SelectFieldSlim
-          id={`${controlId}-sims`}
-          label="Simulations"
-          hideLabel
-          options={[
-            { value: '100', label: '100 runs' },
-            { value: '150', label: '150 runs' },
-            { value: '250', label: '250 runs' },
-            { value: '500', label: '500 runs' }
-          ]}
-          bind:value={simulationsChoice}
-        />
-      </div>
-      <div class="tt-opt-num-field">
-        <span
-          class="tt-opt-num-label"
-          aria-hidden="true"
-        >
-          Support bonus %
-        </span>
-        <span class="tt-opt-num-input">
-          <TextField
-            id={`${controlId}-support`}
-            label="Support bonus %"
+    {#if evaluationEnabled}
+      <div class="tt-opt-controls-row">
+        <div class="tt-opt-sims">
+          <SelectFieldSlim
+            id={`${controlId}-sims`}
+            label="Simulations"
             hideLabel
-            type="number"
-            inputmode="numeric"
-            min={0}
-            max={5000}
-            bind:value={supportCardBonusInput}
-            oninput={() => (paramsDirty = true)}
+            options={[
+              { value: '100', label: '100 runs' },
+              { value: '150', label: '150 runs' },
+              { value: '250', label: '250 runs' },
+              { value: '500', label: '500 runs' }
+            ]}
+            bind:value={simulationsChoice}
           />
-        </span>
-      </div>
-      <div class="tt-opt-num-field">
-        <span
-          class="tt-opt-num-label"
-          aria-hidden="true"
-        >
-          Self eval
-        </span>
-        <span class="tt-opt-num-input is-wide">
-          <TextField
-            id={`${controlId}-self-eval`}
-            label="Self eval"
-            hideLabel
-            type="number"
-            inputmode="numeric"
-            min={0}
-            max={1000000}
-            bind:value={selfEvaluateInput}
-            oninput={() => (paramsDirty = true)}
-          />
-        </span>
-      </div>
-      <div class="tt-opt-num-field">
-        <span
-          class="tt-opt-num-label"
-          aria-hidden="true"
-        >
-          Opponent eval
-        </span>
-        <span class="tt-opt-num-input is-wide">
-          <TextField
-            id={`${controlId}-opp-eval`}
-            label="Opponent eval"
-            hideLabel
-            type="number"
-            inputmode="numeric"
-            min={0}
-            max={1000000}
-            bind:value={opponentEvaluateInput}
-            oninput={() => (paramsDirty = true)}
-          />
-        </span>
-      </div>
-      {#if !evaluating && !verifying && (statusText || engineMeta?.engineBuild)}
-        <span
-          class="tt-opt-status-line"
-          aria-live="polite"
-        >
-          {#if statusText}
-            {statusText}
-            {#if currentPlan.droppedBuilds > 0}
-              {` (${currentPlan.selectedCandidates.length}/${currentPlan.totalUniqueBuilds})`}
+        </div>
+        <div class="tt-opt-num-field">
+          <span
+            class="tt-opt-num-label"
+            aria-hidden="true"
+          >
+            Support bonus %
+          </span>
+          <span class="tt-opt-num-input">
+            <TextField
+              id={`${controlId}-support`}
+              label="Support bonus %"
+              hideLabel
+              type="number"
+              inputmode="numeric"
+              min={0}
+              max={5000}
+              bind:value={supportCardBonusInput}
+              oninput={() => (paramsDirty = true)}
+            />
+          </span>
+        </div>
+        <div class="tt-opt-num-field">
+          <span
+            class="tt-opt-num-label"
+            aria-hidden="true"
+          >
+            Self eval
+          </span>
+          <span class="tt-opt-num-input is-wide">
+            <TextField
+              id={`${controlId}-self-eval`}
+              label="Self eval"
+              hideLabel
+              type="number"
+              inputmode="numeric"
+              min={0}
+              max={1000000}
+              bind:value={selfEvaluateInput}
+              oninput={() => (paramsDirty = true)}
+            />
+          </span>
+        </div>
+        <div class="tt-opt-num-field">
+          <span
+            class="tt-opt-num-label"
+            aria-hidden="true"
+          >
+            Opponent eval
+          </span>
+          <span class="tt-opt-num-input is-wide">
+            <TextField
+              id={`${controlId}-opp-eval`}
+              label="Opponent eval"
+              hideLabel
+              type="number"
+              inputmode="numeric"
+              min={0}
+              max={1000000}
+              bind:value={opponentEvaluateInput}
+              oninput={() => (paramsDirty = true)}
+            />
+          </span>
+        </div>
+        {#if !evaluating && !verifying && (statusText || engineMeta?.engineBuild)}
+          <span
+            class="tt-opt-status-line"
+            aria-live="polite"
+          >
+            {#if statusText}
+              {statusText}
+              {#if currentPlan.droppedBuilds > 0}
+                {` (${currentPlan.selectedCandidates.length}/${currentPlan.totalUniqueBuilds})`}
+              {/if}
             {/if}
-          {/if}
-          {#if engineMeta?.engineBuild}
-            {statusText ? ' · ' : ''}{`Simulator ${engineMeta.engineBuild}`}
-          {/if}
-        </span>
-      {/if}
-    </div>
+            {#if engineMeta?.engineBuild}
+              {statusText ? ' · ' : ''}{`Simulator ${engineMeta.engineBuild}`}
+            {/if}
+          </span>
+        {/if}
+      </div>
+    {/if}
 
     {#if evaluating || verifying}
       <div
@@ -1172,11 +1187,13 @@
           label="Include off-aptitude"
           bind:checked={includeOffAptitude}
         />
-        <Checkbox
-          id={`${controlId}-unique-styles`}
-          label="Unique styles"
-          bind:checked={preferUniqueStyles}
-        />
+        {#if evaluationEnabled}
+          <Checkbox
+            id={`${controlId}-unique-styles`}
+            label="Unique styles"
+            bind:checked={preferUniqueStyles}
+          />
+        {/if}
       </div>
     </div>
 
@@ -1223,7 +1240,7 @@
       onapplybench={(category, slotIndex, candidate) => {
         applyFreeSwap(category, slotIndex, candidate);
       }}
-      onevalcategory={(category) => void runEvaluation(category)}
+      onevalcategory={evaluateCategory}
     />
   </section>
 </div>
@@ -1254,7 +1271,7 @@
     pickerTarget = { category, slotIndex };
     pickerOpen = true;
   }}
-  onevalcategory={(category) => void runEvaluation(category)}
+  onevalcategory={evaluateCategory}
 />
 
 <TtVeteranPickerDialog

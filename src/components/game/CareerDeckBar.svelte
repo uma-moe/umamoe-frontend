@@ -870,7 +870,7 @@
   .strip .deck-list {
     display: grid;
     grid-auto-flow: column;
-    grid-auto-columns: minmax(max(104px, var(--bond-space)), 1fr);
+    grid-auto-columns: minmax(max(104px, 7.4em, var(--bond-space)), 1fr);
     overflow-x: auto;
   }
 
@@ -889,6 +889,28 @@
 
   .strip .deck-row-btn .deck-loc-col {
     width: 100%;
+  }
+
+  .strip .row-top {
+    gap: 2px;
+  }
+
+  .strip .deck-row-btn {
+    position: relative;
+  }
+
+  /* The corners beside the portrait are free, and the chain needs the whole line below it. */
+  .strip .deck-row-btn :is(.deck-type-icon, .deck-gain-tag, .deck-loss-tag) {
+    position: absolute;
+    top: 4px;
+  }
+
+  .strip .deck-row-btn .deck-type-icon {
+    left: 4px;
+  }
+
+  .strip .deck-row-btn :is(.deck-gain-tag, .deck-loss-tag) {
+    right: 4px;
   }
 
   .large-bond .row-bond-inline,
@@ -997,7 +1019,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
     min-width: 0;
-    flex: 0 1 auto;
+    /* The name gives up its space before the chain does. */
+    flex: 0 1000 auto;
   }
 
   .deck-card-name:global([data-culled]) {
@@ -1204,7 +1227,13 @@
     align-items: center;
     gap: 0;
     margin-left: auto;
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .chain-pips > :global(:is(img, svg)) {
+    flex: 0 1 auto;
+    min-width: 6px;
   }
 
   .deck-fanfest-foot {

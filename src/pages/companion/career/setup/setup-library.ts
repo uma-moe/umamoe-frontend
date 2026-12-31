@@ -240,6 +240,8 @@ export interface ActiveCareerSetupSnapshot {
   cardId: number | null;
   scenarioId: number | null;
   style: CareerPlanStyle | null;
+  /** Distances of the skill list. Empty when the player did not pick any. */
+  distances: SetupDistance[];
   runGoal: SetupRunGoal;
   deckId: string | null;
   deckCardIds: number[];
@@ -1016,6 +1018,7 @@ export function loadActiveCareerSetup(accountId = ''): ActiveCareerSetupSnapshot
       cardId: typeof parsed.cardId === 'number' ? parsed.cardId : null,
       scenarioId: typeof parsed.scenarioId === 'number' ? parsed.scenarioId : null,
       style: parsed.style ?? null,
+      distances: sanitizeDistances(parsed.distances),
       runGoal: normalizeRunGoal(parsed.runGoal),
       deckId: parsed.deckId ?? null,
       deckCardIds: Array.isArray(parsed.deckCardIds) ? parsed.deckCardIds : [],
@@ -1165,6 +1168,7 @@ export function armUmaSetupForCareerHelper(params: {
     cardId: uma.cardId,
     scenarioId: uma.scenarioId,
     style: uma.style,
+    distances: [...(resolvedSkills?.data?.distances ?? [])],
     runGoal: normalizeRunGoal(uma.runGoal),
     deckId: resolvedDeck?.refId ?? null,
     deckCardIds,
@@ -1194,6 +1198,7 @@ export function armStandaloneSkillList(record: SetupSkillListRecord): ActiveCare
     cardId: current?.cardId ?? null,
     scenarioId: current?.scenarioId ?? null,
     style: current?.style ?? null,
+    distances: [...record.distances],
     runGoal: current?.runGoal ?? 'run',
     deckId: current?.deckId ?? null,
     deckCardIds: current?.deckCardIds ?? [],
@@ -1222,6 +1227,7 @@ export function armStandaloneParents(record: SetupParentRecord): ActiveCareerSet
     cardId: current?.cardId ?? null,
     scenarioId: current?.scenarioId ?? null,
     style: current?.style ?? null,
+    distances: current?.distances ?? [],
     runGoal: current?.runGoal ?? 'run',
     deckId: current?.deckId ?? null,
     deckCardIds: current?.deckCardIds ?? [],
@@ -1248,6 +1254,7 @@ export function armStandaloneSchedule(record: SetupScheduleRecord): ActiveCareer
     cardId: current?.cardId ?? null,
     scenarioId: current?.scenarioId ?? null,
     style: current?.style ?? null,
+    distances: current?.distances ?? [],
     runGoal: current?.runGoal ?? 'run',
     deckId: current?.deckId ?? null,
     deckCardIds: current?.deckCardIds ?? [],
@@ -1277,6 +1284,7 @@ export function armStandaloneDeck(record: SetupDeckRecord): ActiveCareerSetupSna
     cardId: current?.cardId ?? null,
     scenarioId: current?.scenarioId ?? null,
     style: current?.style ?? null,
+    distances: current?.distances ?? [],
     runGoal: current?.runGoal ?? 'run',
     deckId: record.id,
     deckCardIds,

@@ -1,3 +1,4 @@
+import { fuzzyFilter } from '@/lib/fuzzy-search';
 import type { RaceCourse } from '@/lib/game-data/racing/courses';
 import { conditionHolds, parseConditions } from '@/lib/game-data/skills/skill-conditions';
 import { supersededByOwned, whiteHintSiblings } from '@/lib/game-data/skills/skill-groups';
@@ -39,7 +40,7 @@ export interface ShopSkillEntry {
   tags: ShopFilterTags;
   active: boolean;
   inactiveReason?: string;
-  searchText: string;
+  searchKeywords: string;
 }
 
 export interface SelectedChainNode {
@@ -206,7 +207,7 @@ export function buildShopCatalog({
       tags: shopFilterTags(skill),
       active: activation.active,
       inactiveReason: activation.reason,
-      searchText: `${skill.name} ${skillSearchKeywords(skill, skillLookup)}`.toLocaleLowerCase()
+      searchKeywords: skillSearchKeywords(skill, skillLookup)
     });
   }
 
@@ -228,12 +229,13 @@ export function filterShopCatalog({
   sort: ShopSort;
 }): ShopSkillEntry[] {
   const needle = query.trim().toLocaleLowerCase();
-  const filtered = entries.filter((entry) => {
-    if (!showAll && !entry.active) return false;
-    if (needle && !entry.searchText.includes(needle)) return false;
-
-    return matchesShopFilters(entry.tags, filters);
-  });
+  const searched = fuzzyFilter(entries, query, ({ skill, searchKeywords }) => ({
+    label: skill.name,
+    keywords: searchKeywords
+  }));
+  const filtered = searched.filter(
+    (entry) => (showAll || entry.active) && matchesShopFilters(entry.tags, filters)
+  );
 
   return filtered.toSorted((left, right) => {
     // An evolution also matches its base by keyword. Enter should select the name the user typed.

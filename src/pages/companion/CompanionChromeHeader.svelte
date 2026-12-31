@@ -5,19 +5,23 @@
   import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import LogoMark from '@/components/LogoMark.svelte';
-  import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
+  import Menu from '@/components/navigation/Menu.svelte';
   import Tabs, { type TabItem } from '@/components/navigation/Tabs.svelte';
   import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
   import type { LinkedAccount } from '@/services/auth/auth-types';
   import type { ClientConnectionState } from '@/services/client/client-types';
   import { theme, toggleTheme } from '@/stores/theme';
   import {
+    COMPANION_TABS,
+    connectionLabel,
+    windowMenuItems,
+    type CompanionTab
+  } from './companion-navigation';
+  import {
     formatDesktopWindowLayout,
     type DesktopCompanionStatus,
     type DesktopWindowAction
   } from './companion-live-state';
-
-  export type CompanionTab = 'settings' | 'career' | 'setup' | 'races' | 'runs' | 'sync';
 
   interface Props {
     activeTab?: CompanionTab | '';
@@ -61,29 +65,18 @@
     onFloat
   }: Props = $props();
 
-  const navTabs: ReadonlyArray<{ id: CompanionTab; label: string; href: string }> = [
-    { id: 'career', label: 'Career Helper', href: '/companion/career' },
-    { id: 'setup', label: 'Setup', href: '/companion/setup' },
-    { id: 'settings', label: 'Settings', href: '/companion/settings' },
-    { id: 'races', label: 'Races', href: '/companion/races' },
-    { id: 'runs', label: 'Runs', href: '/companion/runs' },
-    { id: 'sync', label: 'Sync', href: '/companion/sync' }
-  ];
-
   let headerWidth = $state(0);
 
   const companionTabItems = $derived<TabItem[]>(
-    navTabs
-      .filter((tab) => tab.id !== 'races' || $recordsAccess)
-      .map((tab) => ({
-        id: tab.id,
-        label: tab.id === 'career' && headerWidth > 0 && headerWidth < 360 ? 'Career' : tab.label,
-        href: navigationLinks ? tab.href : undefined,
-        badge:
-          tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
-            ? `T${liveTurnNumber}`
-            : undefined
-      }))
+    COMPANION_TABS.filter((tab) => tab.id !== 'races' || $recordsAccess).map((tab) => ({
+      id: tab.id,
+      label: tab.id === 'career' && headerWidth > 0 && headerWidth < 360 ? 'Career' : tab.label,
+      href: navigationLinks ? tab.href : undefined,
+      badge:
+        tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
+          ? `T${liveTurnNumber}`
+          : undefined
+    }))
   );
 
   const condensed = $derived(headerWidth > 0 && headerWidth < 1020);
@@ -95,25 +88,8 @@
   const narrow = $derived(headerWidth > 0 && headerWidth < singleRowWidth);
 
   const careerSlotSupported = $derived(desktopStatus?.capabilities.careerSlot ?? true);
-  const gameDisplaySupported = $derived(desktopStatus?.capabilities.gameDisplay ?? true);
-  const alwaysOnTopSupported = $derived(desktopStatus?.capabilities.alwaysOnTop ?? true);
 
   const showStatusPill = $derived(connectionState !== 'connected');
-
-  const connectionLabel = $derived.by(() => {
-    switch (connectionState) {
-      case 'connected':
-        return desktopStatus?.pluginConnected ? 'Live' : 'Connected';
-      case 'pairing':
-        return 'Pairing';
-      case 'reconnecting':
-        return 'Reconnecting';
-      case 'cloud-fallback':
-        return 'Cloud';
-      default:
-        return 'Offline';
-    }
-  });
 
   const allDockPresetOptions = [
     {
@@ -133,87 +109,6 @@
       ? allDockPresetOptions
       : allDockPresetOptions.filter((option) => option.value !== 'career-slot')
   );
-
-  const windowMenuItems = $derived.by<MenuItem[]>(() => {
-    const items: MenuItem[] = [];
-    if (careerSlotSupported) {
-      items.push({
-        id: 'career-slot',
-        label: 'Career Profile Slot',
-        description: 'Overlay inside landscape Uma Musume right pane',
-        icon: 'grid',
-        checked: desktopStatus?.windowLayout === 'career-slot'
-      });
-    }
-    items.push(
-      {
-        id: 'beside-game',
-        label: 'Tile Beside Game',
-        description: 'Dock game left and companion flush right',
-        icon: 'crop',
-        checked: desktopStatus?.windowLayout === 'beside-game'
-      },
-      {
-        id: 'pop-out',
-        label: 'Pop-out Window',
-        description: 'Detached always-on-top floating window',
-        icon: 'expand',
-        checked: desktopStatus?.windowLayout === 'pop-out'
-      },
-      {
-        id: 'right-third',
-        label: 'Right 1/3 Sidebar',
-        checked: desktopStatus?.windowLayout === 'right-third',
-        separator: true
-      },
-      {
-        id: 'right-half',
-        label: 'Right 1/2 Screen',
-        checked: desktopStatus?.windowLayout === 'right-half'
-      },
-      {
-        id: 'full',
-        label: 'Full Screen',
-        checked: desktopStatus?.windowLayout === 'full'
-      }
-    );
-    if (gameDisplaySupported) {
-      items.push(
-        {
-          id: 'game-windowed',
-          label: 'Game: Windowed',
-          checked: desktopStatus?.gameDisplayMode === 'windowed',
-          separator: true
-        },
-        {
-          id: 'game-bordered-full',
-          label: 'Game: Bordered Fullscreen',
-          checked: desktopStatus?.gameDisplayMode === 'bordered-full'
-        },
-        {
-          id: 'game-borderless',
-          label: 'Game: Borderless Fullscreen',
-          checked: desktopStatus?.gameDisplayMode === 'borderless'
-        }
-      );
-    }
-    if (alwaysOnTopSupported) {
-      items.push({
-        id: 'toggle-topmost',
-        label: 'Keep Companion on Top',
-        toggle: true,
-        checked: Boolean(desktopStatus?.alwaysOnTop),
-        separator: true
-      });
-    }
-    items.push({
-      id: 'open_browser',
-      label: 'Open in New Browser Tab',
-      icon: 'external',
-      separator: !alwaysOnTopSupported
-    });
-    return items;
-  });
 
   const accountOptions = $derived(verifiedTrainerOptions(verifiedAccounts));
 </script>
@@ -261,7 +156,7 @@
           class:status-dot--pairing={connectionState === 'pairing' ||
             connectionState === 'reconnecting'}
         ></span>
-        <span>{connectionLabel}</span>
+        <span>{connectionLabel(connectionState, desktopStatus)}</span>
       </span>
     {/if}
     {#if desktopStatus?.silentMode}
@@ -302,7 +197,7 @@
             menuLabel="Window & game display"
             icon="crop"
             iconOnly={condensed}
-            items={windowMenuItems}
+            items={windowMenuItems(desktopStatus)}
             onselect={(id) => onWindowAction(id as DesktopWindowAction)}
           />
         </div>

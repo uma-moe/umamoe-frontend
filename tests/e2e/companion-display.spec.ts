@@ -1265,3 +1265,70 @@ test('any block can be styled and positioned by numbers', async ({ page }) => {
   await expect(deck).toHaveCSS('color', 'rgb(255, 238, 0)');
   await expect(deck).toHaveCSS('border-radius', '32px');
 });
+
+for (const width of [560, 660, 760]) {
+  test(`training and support cards show in full in a saved layout at ${width}px`, async ({
+    page
+  }) => {
+    const displayKey = 'uma:companion-training-display-v1';
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(sampleTurn);
+    await page.evaluate(
+      (key) =>
+        localStorage.setItem(key, JSON.stringify({ hud: { training: 'tiles', deck: 'strip' } })),
+      displayKey
+    );
+    await page.reload();
+    await editLayout(page);
+    await page.getByRole('button', { name: 'Move Footer', exact: true }).press('ArrowDown');
+    await finishEditing(page);
+
+    // The layout was saved on a turn with shorter training offers.
+    const savedRows = await page.evaluate((key) => {
+      const display = JSON.parse(localStorage.getItem(key) ?? '{}');
+      display.grids.tall.training.h -= 10;
+      localStorage.setItem(key, JSON.stringify(display));
+      return display.grids.tall.training.h;
+    }, displayKey);
+    await page.reload();
+
+    const training = page.locator('[data-training-block="training"]');
+    await expect
+      .poll(async () => Number(await training.getAttribute('data-grid-h')))
+      .toBeGreaterThan(savedRows);
+
+    const offers = training.locator('.offer-col');
+    await expect(offers).toHaveCount(5);
+    const actions = await training.locator('.training-action-shards').boundingBox();
+    for (const footer of await offers.locator('.tile-foot').all()) {
+      const box = await footer.boundingBox();
+      expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual((actions?.y ?? 0) + 1);
+    }
+
+    const deck = page.locator('[data-training-block="deck"]');
+    const deckBox = await deck.boundingBox();
+    const trainingBox = await training.boundingBox();
+    expect(deckBox?.y).toBeGreaterThanOrEqual(
+      (trainingBox?.y ?? 0) + (trainingBox?.height ?? 0) - 1
+    );
+
+    // Friend cards have five chain steps, and the sample deck has none.
+    const chains = await deck.locator('.deck-list .deck-row').evaluateAll((cards) =>
+      cards.map((card) => {
+        const chain = card.querySelector('.chain-pips');
+        while (chain?.lastElementChild && chain.childElementCount < 5) {
+          chain.append(chain.lastElementChild.cloneNode(true));
+        }
+
+        const step = (chain?.lastElementChild ?? card).getBoundingClientRect();
+        return { spill: step.right - card.getBoundingClientRect().right, width: step.width };
+      })
+    );
+    expect(chains).toHaveLength(6);
+    for (const { spill, width: stepWidth } of chains) {
+      expect(spill).toBeLessThanOrEqual(0);
+      expect(stepWidth).toBeGreaterThanOrEqual(6);
+      expect(stepWidth).toBeLessThanOrEqual(12);
+    }
+  });
+}

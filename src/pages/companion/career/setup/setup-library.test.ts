@@ -288,7 +288,12 @@ describe('setup-library', () => {
         mode: 'override',
         sourceRefId: 'loop-front',
         label: 'Custom list',
-        data: { ...createEmptySkillListData(), core: [201601], bonus: [201611] }
+        data: {
+          ...createEmptySkillListData(),
+          core: [201601],
+          bonus: [201611],
+          distances: ['long']
+        }
       }
     });
 
@@ -306,6 +311,7 @@ describe('setup-library', () => {
     expect(selected?.skill_ids).toEqual([201601]);
     expect(selected?.nice_skill_ids).toEqual([201611]);
     expect(provider.loadActivePresetId()).toBe(active.skillsPresetId);
+    expect(loadActiveCareerSetup()?.distances).toEqual(['long']);
     expect(loadSkillListLibrary()).toEqual(skillLists);
   });
 
@@ -429,6 +435,7 @@ describe('setup-library', () => {
         cardId: 100602,
         scenarioId: 4,
         style: 'senko',
+        distances: [],
         runGoal: 'run',
         deckId: null,
         deckCardIds: [],

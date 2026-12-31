@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzySearch } from '@/lib/fuzzy-search';
   import Badge from '@/components/Badge.svelte';
   import LazyEChartsSurface from '@/components/charts/LazyEChartsSurface.svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -83,16 +84,11 @@
   }
 
   const skillSuggestions = $derived.by(() => {
-    const q = skillSearch.trim().toLowerCase();
-    if (!q) return [];
-    const out: SkillData[] = [];
-    for (const sk of skills.values()) {
-      if (sk.name.toLowerCase().includes(q)) {
-        out.push(sk);
-        if (out.length >= 8) break;
-      }
-    }
-    return out;
+    if (!skillSearch.trim()) return [];
+    return fuzzySearch(skills.values(), skillSearch, (skill) => ({ label: skill.name })).slice(
+      0,
+      8
+    );
   });
 
   function resetFilters(): void {

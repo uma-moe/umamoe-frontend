@@ -614,6 +614,13 @@ export function createTtOptimizerClient(
             details.retryAfterSeconds
           );
         }
+        if (details.status === 404) {
+          throw new TtOptimizerClientError(
+            'Roster evaluation is not available yet.',
+            404,
+            details.code
+          );
+        }
         throw new TtOptimizerClientError(details.message, details.status, details.code);
       }
     }

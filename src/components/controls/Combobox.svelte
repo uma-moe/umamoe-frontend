@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { fuzzySearch } from '@/lib/fuzzy-search';
   import { virtualScroll, type VirtualRange } from '@/lib/virtual-scroll';
   import { popoverPosition } from '@/lib/popover-position';
   import Icon from '../Icon.svelte';
@@ -13,6 +14,8 @@
     keywords?: string;
     image?: string;
     disabled?: boolean;
+    /** Searched but never listed, so typing the name of a picked item does not suggest a lookalike. */
+    hidden?: boolean;
   }
 
   interface Props {
@@ -97,14 +100,9 @@
   const selected = $derived(options.find((option) => option.value === value));
   const expanded = $derived(open && query.trim().length >= minQueryLength);
   const filtered = $derived.by(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    if (!filter || !needle || (!editing && selected?.label === query))
-      return options.slice(0, maxResults);
-    return options
-      .filter((option) =>
-        `${option.label} ${option.keywords ?? ''}`.toLocaleLowerCase().includes(needle)
-      )
-      .slice(0, maxResults);
+    const showAll = !filter || (!editing && selected?.label === query);
+    const matches = showAll ? options : fuzzySearch(options, query, (option) => option);
+    return matches.filter((option) => !option.hidden).slice(0, maxResults);
   });
 
   const visible = $derived(filtered.slice(virtualRange.start, virtualRange.end));

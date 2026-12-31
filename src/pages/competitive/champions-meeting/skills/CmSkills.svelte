@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzyFilter } from '@/lib/fuzzy-search';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
   import { onMount, onDestroy, untrack } from 'svelte';
@@ -121,9 +122,7 @@
   );
   const hasDistanceFilter = $derived(minDistance !== undefined || maxDistance !== undefined);
   const textFiltered = $derived(
-    skills.filter((r) =>
-      (r.name + ' ' + r.variants).toLowerCase().includes(search.trim().toLowerCase())
-    )
+    fuzzyFilter(skills, search, (row) => ({ label: row.name, keywords: row.variants }))
   );
   const distancePrefetchIds = $derived(
     hasDistanceFilter ? textFiltered.map((r) => r.id) : undefined

@@ -3,6 +3,7 @@
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import { blockLabel, isStatBlock, type BuiltInBlock } from './training-layout';
+  import { getHudCanvas } from './hud-canvas.svelte';
   import { isHudPart, partDefinition } from './hud-parts';
   import { fitTrainingPanel, PANEL_SIZES } from './training-panel-fit';
   import type { CardPreferences } from './training-display';
@@ -13,13 +14,25 @@
     card?: CardPreferences;
     editing: boolean;
     headerWithoutStats?: boolean;
+    /** The height in the layout. A panel that grows past it for its content keeps the same zoom. */
+    savedHeight?: number;
     onedit: () => void;
     children: Snippet;
   }
 
-  let { block, summary, card, editing, headerWithoutStats, onedit, children }: Props = $props();
+  let {
+    block,
+    summary,
+    card,
+    editing,
+    headerWithoutStats,
+    savedHeight = Infinity,
+    onedit,
+    children
+  }: Props = $props();
 
   const id = $props.id();
+  const canvas = getHudCanvas();
   let viewport: HTMLDivElement;
   let width = $state(0);
   let height = $state(0);
@@ -30,7 +43,9 @@
 
   const name = $derived(blockLabel(block));
   const content = $derived(headerWithoutStats ? 'status' : block);
-  const fit = $derived(fitTrainingPanel(content, width, height, card?.detail));
+  const fit = $derived(
+    fitTrainingPanel(content, width, Math.min(height, savedHeight), card?.detail)
+  );
   const fullSize = $derived.by(() => {
     if (card?.detail !== 'full') return undefined;
     if (content !== 'status' && isHudPart(content)) {
@@ -97,6 +112,7 @@
           variant="ghost"
           onclick={onedit}
         />
+        {@render canvas.pageMenu?.()}
       {/if}
     </div>
   {/if}

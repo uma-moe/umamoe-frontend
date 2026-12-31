@@ -1,0 +1,116 @@
+import type { MenuItem } from '@/components/navigation/Menu.svelte';
+import type { ClientConnectionState } from '@/services/client/client-types';
+import type { DesktopCompanionStatus } from './companion-live-state';
+
+export type CompanionTab = 'settings' | 'career' | 'setup' | 'races' | 'runs' | 'sync';
+
+export const COMPANION_TABS: ReadonlyArray<{ id: CompanionTab; label: string; href: string }> = [
+  { id: 'career', label: 'Career Helper', href: '/companion/career' },
+  { id: 'setup', label: 'Setup', href: '/companion/setup' },
+  { id: 'settings', label: 'Settings', href: '/companion/settings' },
+  { id: 'races', label: 'Races', href: '/companion/races' },
+  { id: 'runs', label: 'Runs', href: '/companion/runs' },
+  { id: 'sync', label: 'Sync', href: '/companion/sync' }
+];
+
+export function connectionLabel(
+  state: ClientConnectionState,
+  status: DesktopCompanionStatus | null
+): string {
+  switch (state) {
+    case 'connected':
+      return status?.pluginConnected ? 'Live' : 'Connected';
+    case 'pairing':
+      return 'Pairing';
+    case 'reconnecting':
+      return 'Reconnecting';
+    case 'cloud-fallback':
+      return 'Cloud';
+    default:
+      return 'Offline';
+  }
+}
+
+/** Window and game display actions the desktop app offers. Each ID is a `DesktopWindowAction`. */
+export function windowMenuItems(status: DesktopCompanionStatus | null): MenuItem[] {
+  const capabilities = status?.capabilities;
+  const items: MenuItem[] = [];
+  if (capabilities?.careerSlot ?? true) {
+    items.push({
+      id: 'career-slot',
+      label: 'Career Profile Slot',
+      description: 'Overlay inside landscape Uma Musume right pane',
+      icon: 'grid',
+      checked: status?.windowLayout === 'career-slot'
+    });
+  }
+  items.push(
+    {
+      id: 'beside-game',
+      label: 'Tile Beside Game',
+      description: 'Dock game left and companion flush right',
+      icon: 'crop',
+      checked: status?.windowLayout === 'beside-game'
+    },
+    {
+      id: 'pop-out',
+      label: 'Pop-out Window',
+      description: 'Detached always-on-top floating window',
+      icon: 'expand',
+      checked: status?.windowLayout === 'pop-out'
+    },
+    {
+      id: 'right-third',
+      label: 'Right 1/3 Sidebar',
+      checked: status?.windowLayout === 'right-third',
+      separator: true
+    },
+    {
+      id: 'right-half',
+      label: 'Right 1/2 Screen',
+      checked: status?.windowLayout === 'right-half'
+    },
+    {
+      id: 'full',
+      label: 'Full Screen',
+      checked: status?.windowLayout === 'full'
+    }
+  );
+  if (capabilities?.gameDisplay ?? true) {
+    items.push(
+      {
+        id: 'game-windowed',
+        label: 'Game: Windowed',
+        checked: status?.gameDisplayMode === 'windowed',
+        separator: true
+      },
+      {
+        id: 'game-bordered-full',
+        label: 'Game: Bordered Fullscreen',
+        checked: status?.gameDisplayMode === 'bordered-full'
+      },
+      {
+        id: 'game-borderless',
+        label: 'Game: Borderless Fullscreen',
+        checked: status?.gameDisplayMode === 'borderless'
+      }
+    );
+  }
+  const canStayOnTop = capabilities?.alwaysOnTop ?? true;
+  if (canStayOnTop) {
+    items.push({
+      id: 'toggle-topmost',
+      label: 'Keep Companion on Top',
+      toggle: true,
+      checked: Boolean(status?.alwaysOnTop),
+      separator: true
+    });
+  }
+  items.push({
+    id: 'open_browser',
+    label: 'Open in New Browser Tab',
+    icon: 'external',
+    separator: !canStayOnTop
+  });
+  return items;
+}

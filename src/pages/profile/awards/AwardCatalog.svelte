@@ -11,6 +11,7 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import Artwork from '@/components/game/Artwork.svelte';
   import Icon from '@/components/Icon.svelte';
+  import Pagination from '@/components/navigation/Pagination.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import { characterIcon, raceBanner } from '@/lib/game-assets/art-links';
   import type { CharacterData } from '@/lib/game-data/characters';
@@ -43,8 +44,11 @@
     wins?: CompletionistWins;
   }
   let { accountId, kind, records, characters, catalog, wins }: Props = $props();
+  const pageSize = 48;
+  const linkedPage = Number(router.route.search.page);
   let width = $state(0);
   let catalogTop: HTMLDivElement;
+  let listStart = $state<HTMLDivElement>();
   const unavailable = new SvelteSet<string>();
   const heroBase = '/art/ui/titles/heroes/base.webp';
   let trainee = $state(String(router.route.search.trainee ?? ''));
@@ -54,7 +58,7 @@
   let sort = $state('');
   let group = $state('');
   let query = $state(String(router.route.search.q ?? ''));
-  let limit = $state(48);
+  let page = $state(Number.isSafeInteger(linkedPage) && linkedPage > 0 ? linkedPage : 1);
   let retry = $state(0);
   let selected = $state<{ item: Award; entry: Entry; earned: boolean }>();
   let winnerSearch = $state('');
@@ -98,15 +102,31 @@
     return path;
   }
 
+  function setPage(next: number) {
+    if (next === page) return;
+
+    page = next;
+    const url = new URL(location.href);
+    if (next > 1) url.searchParams.set('page', String(next));
+    else url.searchParams.delete('page');
+
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  }
+
   function changeGroup(value: string) {
     group = value;
-    limit = 48;
+    setPage(1);
+  }
+
+  function changePage(next: number) {
+    setPage(next);
+    listStart?.scrollIntoView({ block: 'start' });
   }
 
   function chooseTarget(id: string) {
     trainee = id;
     group = '';
-    limit = 48;
+    setPage(1);
     status = '';
     sort = '';
     query = '';
@@ -145,7 +165,7 @@
 
     scope = value;
     group = '';
-    limit = 48;
+    setPage(1);
   }
 
   $effect(() => {
@@ -237,6 +257,9 @@
       population: population.value,
       winnerName
     })}
+    {@const pages = Math.max(1, Math.ceil(shown.length / pageSize))}
+    {@const currentPage = Math.min(page, pages)}
+    {@const pageEntries = shown.slice((currentPage - 1) * pageSize, currentPage * pageSize)}
     {@const trophyHeading = tracking ? 'Wins' : 'Winners'}
     {@const showProgress =
       known ||
@@ -268,7 +291,10 @@
         {/if}
       {/if}
 
-      <div class="controls">
+      <div
+        class="controls"
+        bind:this={listStart}
+      >
         {#if known}
           <SegmentedControl
             compact
@@ -276,7 +302,7 @@
             value={activeStatus}
             onchange={(value) => {
               status = value;
-              limit = 48;
+              setPage(1);
             }}
             options={[
               { value: 'all', label: 'All' },
@@ -302,7 +328,7 @@
           hideLabel
           placeholder={width < 460 ? 'Search' : placeholders[kind]}
           bind:value={query}
-          oninput={() => (limit = 48)}
+          oninput={() => setPage(1)}
         />
 
         <SelectField
@@ -327,7 +353,7 @@
           ]}
           onchange={(value) => {
             sort = value;
-            limit = 48;
+            setPage(1);
           }}
         />
       </div>
@@ -380,7 +406,7 @@
           {/if}
           <span>{mission ? 'Finishers' : 'Owners'}</span>
         </div>
-        {#each shown.slice(0, limit) as item (item.id)}
+        {#each pageEntries as item (item.id)}
           {@const current = tracked.progress.get(item.id)}
           {@const award = data.progress.get(item.id)?.award}
           {@const banner = bannerPath(item.art)}
@@ -613,15 +639,17 @@
             </div>
           </div>
         {/each}
-        {#if shown.length > limit}<div class="more">
-            <Button
-              size="sm"
-              variant="secondary"
-              onclick={() => (limit += 48)}
-            >
-              Show {Math.min(48, shown.length - limit)} more
-            </Button>
-          </div>{/if}
+        {#if pages > 1}
+          <Pagination
+            page={currentPage}
+            {pages}
+            total={shown.length}
+            {pageSize}
+            jump
+            label={labels[kind] + ' pages'}
+            onchange={changePage}
+          />
+        {/if}
       {:else}
         <div class="toolbar">
           <p>No matching {label}</p>
@@ -632,7 +660,7 @@
               query = '';
               group = '';
               status = 'all';
-              limit = 48;
+              setPage(1);
             }}
           >
             Reset filters
