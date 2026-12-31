@@ -108,7 +108,7 @@ describe('local-master catalog parsing and choice reward decoding', () => {
       ],
       unique_charas: { '1:102': 9002 },
       chara_names: { '2001': 'Happy Meek', '9002': 'Director Akikawa' },
-      event_titles: { '801001001': 'Eyes of Tanzanite' },
+      event_titles: { '801001001': 'Eyes of <i>Tanzanite</i>' },
       story_meta: { '801001001': { card_id: 0, support_card_id: 30028, chara_id: 1068 } },
       support_chains: { '30028': [830028001, 830028002, 830028003] },
       choice_rewards: {

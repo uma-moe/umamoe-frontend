@@ -6,6 +6,7 @@ import {
 } from '@/lib/game-data/cards/trainee-upgrades';
 import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
 import { isWindowOpacity } from './appearance/appearance';
+import { stripUnityTags } from './unity-rich-text';
 
 export type DesktopWindowLayout =
   'right-half' | 'right-third' | 'full' | 'beside-game' | 'career-slot' | 'pop-out';
@@ -925,7 +926,7 @@ export function parseLiveCareerEvent(envelope: ClientEnvelope): LiveCareerEventP
         .filter(isRecord)
         .map((c) => ({
           choice_number: asInt(c.choice_number),
-          label: asString(c.label).trim(),
+          label: stripUnityTags(asString(c.label)),
           prediction_mark: asInt(c.prediction_mark)
         }))
         .filter((c) => c.choice_number > 0)

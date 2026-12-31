@@ -10,6 +10,7 @@ import {
   type ChoiceRewardGainPayload,
   type ChoiceRewardOptionPayload
 } from '../companion-live-state';
+import { stripUnityTags } from '../unity-rich-text';
 
 export interface MasterSupportEffectRow {
   effectType: number;
@@ -609,7 +610,7 @@ export function parseLocalMasterCatalog(raw: WireMasterCatalog): LocalMasterCata
   const eventTitles = new Map<number, string>();
   for (const [k, v] of Object.entries(raw.event_titles ?? {})) {
     const id = Number(k);
-    if (Number.isInteger(id) && v) eventTitles.set(id, v);
+    if (Number.isInteger(id) && v) eventTitles.set(id, stripUnityTags(v));
   }
 
   const storyMeta = new Map<number, MasterStoryMetaEntry>();
@@ -787,16 +788,6 @@ export async function loadLocalEventEffectsCache(
   } finally {
     clearTimeout(timer);
   }
-}
-
-function stripUnityTags(text: string): string {
-  return text
-    .replace(/<color=[^>]+>/gi, '')
-    .replace(/<\/color>/gi, '')
-    .replace(/<atlas=[^>]+>/gi, '')
-    .replace(/\\n/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
 }
 
 function formatEffectArg(
