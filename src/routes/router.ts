@@ -2,7 +2,6 @@ import { createRouter } from 'sv-router';
 import { writable } from 'svelte/store';
 import type { Component } from 'svelte';
 import DeferredPage from './DeferredPage.svelte';
-import TimelinePage from '@/pages/timeline/TimelinePage.svelte';
 import { pagesAlreadyWarmed, rememberPagesWarmed } from './page-warmup';
 import type { RouteSearchInput } from './route-preload';
 import { pendingPageRequests, whenPageRequestsIdle } from '@/services/http/page-request';
@@ -76,6 +75,7 @@ const pageModules = {
   '/rankings': () => import('@/pages/rankings/RankingsPage.svelte'),
   '/activity/:viewerId': loadActivityPage,
   '/activity': loadActivityPage,
+  '/timeline': () => import('@/pages/timeline/TimelinePage.svelte'),
   '/tools/statistics': () => import('@/pages/statistics/StatisticsPage.svelte'),
   '/tools/lineage-planner': () => import('@/pages/lineage-planner/LineagePlannerPage.svelte'),
   '/tools': () => import('@/pages/tools/ToolsPage.svelte'),
@@ -188,8 +188,6 @@ const pageRoutes = Object.fromEntries(
   };
 };
 
-const TimelineRoute: typeof TimelinePage = (anchor, props) => TimelinePage(anchor, props);
-
 const productRoutes = {
   hooks: {
     beforeLoad: (context: { pathname: string; search?: RouteSearchInput }) => {
@@ -218,7 +216,6 @@ const productRoutes = {
     }
   },
   ...pageRoutes,
-  '/timeline': TimelineRoute,
   '*': loadLegacyRedirectPage
 } as const;
 
