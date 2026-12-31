@@ -237,6 +237,18 @@
           {/if}
         </div>
       {/if}
+
+      {#if isUmapyonWebview()}
+        <div class="back">
+          <Button
+            variant="ghost"
+            size="sm"
+            href="/companion"
+          >
+            Back to Companion
+          </Button>
+        </div>
+      {/if}
     </div>
   </div>
 </PageFrame>
@@ -325,6 +337,9 @@
   }
   .provider-icon {
     flex: 0 0 auto;
+  }
+  .back {
+    margin-top: 1rem;
   }
   .dev-login {
     margin-top: 1.25rem;

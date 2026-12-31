@@ -3,9 +3,12 @@
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import PageFrame from '@/layouts/PageFrame.svelte';
+  import { verifiedTrainerOptions } from '@/lib/profile/trainer-name';
+  import { router } from '@/routes/router';
   import { authRepository } from '@/services/auth/auth-repository';
   import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
   import type { LinkedAccount } from '@/services/auth/auth-types';
+  import { theme, toggleTheme } from '@/stores/theme';
   import CareerHelperPanel from './career/CareerHelperPanel.svelte';
   import CareerPlannerPanel from './career/CareerPlannerPanel.svelte';
   import AppearanceDialog from './appearance/AppearanceDialog.svelte';
@@ -69,7 +72,15 @@
   import UploadHealthNotice from './connection/UploadHealthNotice.svelte';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
   import CompanionSidebar from './CompanionSidebar.svelte';
-  import type { CompanionTab } from './companion-navigation';
+  import { umapyonBridge } from '@/services/umapyon/umapyon-bridge';
+  import { umapyonTitleBar, type UmapyonCommand } from '@/services/umapyon/umapyon-title-bar';
+  import { ConnectedPcs } from './connected-pcs.svelte';
+  import {
+    companionStatus,
+    companionTabs,
+    shortTabLabel,
+    type CompanionTab
+  } from './companion-navigation';
   import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
@@ -104,10 +115,16 @@
     !isUmapyonWebview() &&
     isDocumentPipSupported();
 
-  const initialRoute =
+  const openUmapyonSettings = umapyonBridge()?.openSettings;
+
+  const requestedRoute =
     typeof window !== 'undefined'
       ? initialTabFromUrl(window.location.pathname, initialSearch)
       : { tab: 'settings' as CompanionTab, explicit: false };
+  const initialRoute =
+    openUmapyonSettings && requestedRoute.tab === 'settings'
+      ? { tab: 'career' as CompanionTab, explicit: false }
+      : requestedRoute;
 
   let activeTab = $state<CompanionTab>(initialRoute.tab);
   let setupDraft = $state.raw<SetupUmaRecord | null>(null);
@@ -116,10 +133,12 @@
   let autoJumpedToCareer = $state(false);
   let verifiedAccounts = $state<LinkedAccount[]>([]);
   let selectedAccountId = $state('');
+  let accountsLoaded = $state(false);
   let accountsError = $state('');
   let careerSync = $state.raw<ReturnType<typeof connectCareerSelection>>();
   let selectionStatus = $state<SelectionStatus>({ kind: 'ready' });
   let companionToken = $state<string | null>(readStoredCompanionSession()?.token ?? null);
+  const connectedPcs = new ConnectedPcs((token) => (companionToken = token));
 
   let initialEndpoint = $state(DEFAULT_COMPANION_WS_ENDPOINT);
   let initialToken = $state('');
@@ -685,8 +704,18 @@
     untrack(() => umapyon.follow(status, userId, !isFollower));
   });
 
+  let setupReported = false;
+  // Umapyon opens this page at startup until setup is done, and there is no setup page to finish here.
   $effect(() => {
-    if (userSelectedTab) return;
+    if (!openUmapyonSettings || setupReported || session.connectionState !== 'connected') return;
+    if (session.desktopStatus?.setupCompleted !== false) return;
+
+    setupReported = true;
+    session.updateDesktopSettings({ setupCompleted: true });
+  });
+
+  $effect(() => {
+    if (userSelectedTab || openUmapyonSettings) return;
     if (session.desktopStatus?.silentMode) {
       activeTab = 'settings';
     } else if (session.desktopStatus && !session.desktopStatus.setupCompleted && !hasLiveCareer) {
@@ -767,15 +796,94 @@
     }
 
     let cancelled = false;
-    void reloadLinkedAccounts().catch((reason: unknown) => {
-      if (cancelled) return;
-      accountsError =
-        reason instanceof Error ? reason.message : 'Could not load linked trainer accounts.';
-    });
+    void reloadLinkedAccounts()
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        accountsError =
+          reason instanceof Error ? reason.message : 'Could not load linked trainer accounts.';
+      })
+      .finally(() => {
+        if (!cancelled) accountsLoaded = true;
+      });
 
     return () => {
       cancelled = true;
     };
+  });
+
+  const titleBar = umapyonTitleBar();
+
+  function runTitleBarCommand(command: UmapyonCommand): void {
+    switch (command.action) {
+      case 'select-tab': {
+        const tab = companionTabs($recordsAccess).find(({ id }) => id === command.id);
+        if (tab) selectTab(tab.id);
+        break;
+      }
+      case 'sign-in':
+        void router.navigate('/login', { search: { returnTo: '/companion' } });
+        break;
+      case 'toggle-theme':
+        toggleTheme();
+        break;
+      case 'open-appearance':
+        appearanceOpen = true;
+        break;
+      case 'send-feedback':
+        void openFeedback();
+        break;
+      case 'select-trainer':
+        if (verifiedAccounts.some((account) => account.account_id === command.id))
+          selectedAccountId = command.id;
+        break;
+      case 'refresh-pcs':
+        if ($authUser) void connectedPcs.refresh();
+        break;
+      case 'remove-pc':
+        void connectedPcs.remove(command.id);
+        break;
+      case 'remove-all-pcs':
+        void connectedPcs.removeAll();
+        break;
+    }
+  }
+
+  onMount(() => titleBar?.listen(runTitleBarCommand));
+
+  $effect(() => {
+    if (!titleBar) return;
+
+    titleBar.publish({
+      theme: $theme,
+      tabs: companionTabs($recordsAccess).map((tab) => ({
+        id: tab.id,
+        label: shortTabLabel(tab),
+        selected: tab.id === activeTab,
+        badge:
+          tab.id === 'career' && hasLiveCareer && liveTurnNumber !== null
+            ? `T${liveTurnNumber}`
+            : null
+      })),
+      status: companionStatus(session.connectionState, session.desktopStatus),
+      account:
+        !$authReady || ($authUser && !accountsLoaded)
+          ? { kind: 'loading' }
+          : !$authUser
+            ? { kind: 'signed-out' }
+            : {
+                kind: 'signed-in',
+                trainers: verifiedTrainerOptions(verifiedAccounts).map(({ value, label }) => ({
+                  id: value,
+                  label,
+                  selected: value === selectedAccountId
+                }))
+              },
+      pcs: $authUser ? connectedPcs.published : null
+    });
+  });
+
+  $effect(() => {
+    if (titleBar && $authReady && !$authUser) untrack(() => connectedPcs.clear());
   });
 
   function openCareerSetup(step?: SetupStepId, draft?: SetupUmaRecord): void {
@@ -785,11 +893,16 @@
   }
 
   $effect(() => {
-    if (activeTab === 'races' && $authReady && !$recordsAccess) selectTab('settings');
+    if (activeTab === 'races' && $authReady && !$recordsAccess)
+      selectTab(openUmapyonSettings ? 'career' : 'settings');
   });
 
   function selectTab(next: CompanionTab): void {
     if (next === 'races' && !$recordsAccess) return;
+    if (next === 'settings' && openUmapyonSettings) {
+      openUmapyonSettings();
+      return;
+    }
 
     if (next !== 'setup') {
       setupStep = null;
@@ -1141,22 +1254,24 @@
             />
           {/if}
         </div>
-        <CompanionSidebar
-          {activeTab}
-          side={railSide}
-          autoHide={activeTab === 'career' && careerCockpitActive}
-          liveTurnNumber={hasLiveCareer ? liveTurnNumber : null}
-          connectionState={session.connectionState}
-          desktopStatus={session.desktopStatus}
-          {verifiedAccounts}
-          bind:selectedAccountId
-          {canFloat}
-          onSelectTab={selectTab}
-          onAppearance={() => (appearanceOpen = true)}
-          onWindowAction={(action) => session.sendWindowAction(action)}
-          onFloat={() => void handleOpenPip()}
-          onFeedback={() => void openFeedback()}
-        />
+        {#if !titleBar}
+          <CompanionSidebar
+            {activeTab}
+            side={railSide}
+            autoHide={activeTab === 'career' && careerCockpitActive}
+            liveTurnNumber={hasLiveCareer ? liveTurnNumber : null}
+            connectionState={session.connectionState}
+            desktopStatus={session.desktopStatus}
+            {verifiedAccounts}
+            bind:selectedAccountId
+            {canFloat}
+            onSelectTab={selectTab}
+            onAppearance={() => (appearanceOpen = true)}
+            onWindowAction={(action) => session.sendWindowAction(action)}
+            onFloat={() => void handleOpenPip()}
+            onFeedback={() => void openFeedback()}
+          />
+        {/if}
         {#if editingLayout && previewingLayout}
           <div class="preview-bar">
             <Button

@@ -1,3 +1,4 @@
+import type { UmapyonPageState } from './umapyon-title-bar';
 import { isUmapyonWebview } from './umapyon-webview';
 
 // Umapyon injects this before the page loads. Its fetch/WebSocket members are not used here.
@@ -5,6 +6,10 @@ export interface UmapyonBridge {
   port: number;
   openLogin(url: string, nonce: string): void;
   openExternal(url: string): void;
+  /** Missing in versions without their own settings screen. */
+  openSettings?(): void;
+  /** Missing in versions without their own title bar. */
+  publishPageState?(state: UmapyonPageState | null): void;
 }
 
 export function umapyonBridge(): UmapyonBridge | null {
@@ -18,10 +23,22 @@ export function umapyonBridge(): UmapyonBridge | null {
   if (!('openExternal' in bridge) || typeof bridge.openExternal !== 'function') return null;
 
   const { port, openLogin, openExternal } = bridge;
+  const openSettings =
+    'openSettings' in bridge && typeof bridge.openSettings === 'function'
+      ? bridge.openSettings
+      : null;
+  const publishPageState =
+    'publishPageState' in bridge && typeof bridge.publishPageState === 'function'
+      ? bridge.publishPageState
+      : null;
   return {
     port,
     openLogin: (url, nonce) => openLogin.call(bridge, url, nonce),
-    openExternal: (url) => openExternal.call(bridge, url)
+    openExternal: (url) => openExternal.call(bridge, url),
+    ...(openSettings && { openSettings: () => openSettings.call(bridge) }),
+    ...(publishPageState && {
+      publishPageState: (state: UmapyonPageState | null) => publishPageState.call(bridge, state)
+    })
   };
 }
 

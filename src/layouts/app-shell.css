@@ -747,3 +747,20 @@
 :global(:root[data-companion-sidebar='own']) .app-shell[data-companion] .route-content {
   grid-column: 1;
 }
+
+:global(:root) .app-shell[data-umapyon-sign-in] {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+:global(:root) .app-shell[data-umapyon-sign-in] .utility-bar,
+:global(:root) .app-shell[data-umapyon-sign-in] .side-rail,
+:global(:root) .app-shell[data-umapyon-sign-in] .route-content > :global(footer) {
+  display: none;
+}
+
+:global(:root) .app-shell[data-umapyon-sign-in] .route-content {
+  grid-column: 1;
+  grid-row: 1;
+}

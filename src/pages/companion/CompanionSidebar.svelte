@@ -12,8 +12,9 @@
   import type { DesktopCompanionStatus, DesktopWindowAction } from './companion-live-state';
   import type { CompanionRailSide } from './companion-rail-sync';
   import {
-    COMPANION_TABS,
-    connectionLabel,
+    companionStatus,
+    companionTabs,
+    shortTabLabel,
     windowMenuItems,
     type CompanionTab
   } from './companion-navigation';
@@ -81,13 +82,9 @@
 
   const isShown = $derived(!autoHide || isOpen);
   const isConnected = $derived(connectionState === 'connected');
-  const status = $derived.by(() => {
-    if (!isConnected) return connectionLabel(connectionState, desktopStatus);
-
-    return desktopStatus?.silentMode ? 'Silent' : null;
-  });
+  const status = $derived(companionStatus(connectionState, desktopStatus));
   const canDock = $derived(isConnected && Boolean(desktopStatus?.capabilities.windowDocking));
-  const tabs = $derived(COMPANION_TABS.filter((tab) => tab.id !== 'races' || $recordsAccess));
+  const tabs = $derived(companionTabs($recordsAccess));
   const accounts = $derived(verifiedTrainerOptions(verifiedAccounts));
   const accountName = $derived(
     accounts.find((account) => account.value === selectedAccountId)?.label ?? 'Account'
@@ -254,7 +251,7 @@
         onclick={() => onSelectTab(tab.id)}
         onkeydown={(event) => moveBetweenTabs(event, index)}
       >
-        {@render item(TAB_ICONS[tab.id], tab.id === 'career' ? 'Career' : tab.label)}
+        {@render item(TAB_ICONS[tab.id], shortTabLabel(tab))}
         {#if tab.id === 'career' && liveTurnNumber !== null}
           <small class="turn">T{liveTurnNumber}</small>
         {/if}

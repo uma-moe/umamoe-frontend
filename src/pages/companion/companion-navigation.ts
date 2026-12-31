@@ -1,4 +1,5 @@
 import type { MenuItem } from '@/components/navigation/Menu.svelte';
+import { umapyonBridge } from '@/services/umapyon/umapyon-bridge';
 import type { ClientConnectionState } from '@/services/client/client-types';
 import type { DesktopCompanionStatus } from './companion-live-state';
 
@@ -12,6 +13,29 @@ export const COMPANION_TABS: ReadonlyArray<{ id: CompanionTab; label: string; hr
   { id: 'runs', label: 'Runs', href: '/companion/runs' },
   { id: 'sync', label: 'Sync', href: '/companion/sync' }
 ];
+
+/** Umapyon versions with their own settings screen do not show the Settings tab. */
+export function companionTabs(recordsAccess: boolean): typeof COMPANION_TABS {
+  const ownSettings = Boolean(umapyonBridge()?.openSettings);
+  return COMPANION_TABS.filter(({ id }) => {
+    if (id === 'races') return recordsAccess;
+    return id !== 'settings' || !ownSettings;
+  });
+}
+
+export function shortTabLabel(tab: { id: CompanionTab; label: string }): string {
+  return tab.id === 'career' ? 'Career' : tab.label;
+}
+
+/** What the player should know about the connection. Null when all is well. */
+export function companionStatus(
+  state: ClientConnectionState,
+  status: DesktopCompanionStatus | null
+): string | null {
+  if (state !== 'connected') return connectionLabel(state, status);
+
+  return status?.silentMode ? 'Silent' : null;
+}
 
 export function connectionLabel(
   state: ClientConnectionState,
