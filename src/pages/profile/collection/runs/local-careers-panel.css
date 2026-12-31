@@ -1,0 +1,154 @@
+.local-careers {
+  display: grid;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.local-careers-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.local-careers-title {
+  font-size: var(--font-sm);
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.local-careers-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.local-careers-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.local-career-row {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.5fr)
+    minmax(0, 1.1fr)
+    auto
+    minmax(5.5rem, auto)
+    auto
+    auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--font-sm);
+}
+
+.local-career-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.local-career-trainee,
+.local-career-scenario,
+.local-career-rating {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.local-career-name,
+.local-career-scenario span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-career-name {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.local-career-scenario {
+  color: var(--text-secondary);
+}
+
+.local-career-scenario img {
+  flex: none;
+  width: auto;
+  max-width: 32px;
+  height: 20px;
+  object-fit: contain;
+}
+
+.local-career-turns,
+.local-career-rating span,
+.local-career-status,
+.local-career-queued {
+  white-space: nowrap;
+}
+
+.local-career-turns {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+}
+
+.local-career-rating {
+  justify-content: flex-end;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.local-career-status {
+  color: var(--text-secondary);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+
+.local-career-status.is-finished {
+  color: var(--color-warning);
+}
+
+.local-career-action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.local-career-queued {
+  color: var(--color-secondary);
+  font-size: var(--font-xs);
+  font-weight: 700;
+  padding-inline: var(--space-2);
+}
+
+.local-career-error {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--color-danger);
+  font-size: var(--font-xs);
+}
+
+@container (max-width: 680px) {
+  .local-career-row {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+
+  .local-career-scenario,
+  .local-career-turns {
+    display: none;
+  }
+}
+
+@container (max-width: 480px) {
+  .local-career-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .local-career-rating {
+    display: none;
+  }
+}

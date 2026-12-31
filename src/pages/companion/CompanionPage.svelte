@@ -65,6 +65,7 @@
   import TrainerLinks from './connection/TrainerLinks.svelte';
   import { UmapyonConnection } from './connection/umapyon-connection.svelte';
   import UmapyonNotice from './connection/UmapyonNotice.svelte';
+  import UploadHealthNotice from './connection/UploadHealthNotice.svelte';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
   import CompanionChromeHeader from './CompanionChromeHeader.svelte';
   import CompanionMenu from './CompanionMenu.svelte';
@@ -1032,6 +1033,11 @@
               <UmapyonNotice
                 state={umapyon.state}
                 onConnectAgain={() => umapyon.connectAgain()}
+              />
+              <UploadHealthNotice
+                health={session.desktopStatus?.uploadHealth ?? null}
+                origin={session.companionHttpOrigin}
+                onUpdated={(health) => session.setUploadHealth(health)}
               />
               {#if $authUser}
                 <TrainerLinks

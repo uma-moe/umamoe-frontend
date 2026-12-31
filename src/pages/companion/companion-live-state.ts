@@ -6,7 +6,14 @@ import {
 } from '@/lib/game-data/cards/trainee-upgrades';
 import type { ClientEnvelope } from '@/services/client/generated/client-envelope';
 import { isWindowOpacity } from './appearance/appearance';
+import {
+  parseUploadHealth,
+  type UploadHealth,
+  type UploadProblem
+} from './connection/upload-health';
 import { stripUnityTags } from './unity-rich-text';
+
+export type { UploadHealth, UploadProblem };
 
 export type DesktopWindowLayout =
   'right-half' | 'right-third' | 'full' | 'beside-game' | 'career-slot' | 'pop-out';
@@ -106,6 +113,7 @@ export interface DesktopCompanionStatus {
   gameEdition: string | null;
   hookLabel: string;
   uploadLabel: string;
+  uploadHealth: UploadHealth | null;
   screenshotLayout: ScreenshotLayout;
   screenshotAutoSave: boolean;
   screenshotShowLooped: boolean;
@@ -724,6 +732,7 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
     gameEdition: edition,
     hookLabel: asString(payload.hook_label),
     uploadLabel: asString(payload.upload_label),
+    uploadHealth: parseUploadHealth(payload.upload_health),
     screenshotLayout:
       asString(payload.screenshot_layout).trim().toLowerCase() === 'compact'
         ? 'compact'

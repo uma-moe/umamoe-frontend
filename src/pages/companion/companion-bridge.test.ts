@@ -2704,4 +2704,97 @@ describe('parseDesktopCompanionStatus capability normalization', () => {
       careerSlot: true
     });
   });
+
+  it('parses optional upload_health and keeps uploadHealth null for older companions', async () => {
+    const legacy = parseDesktopCompanionStatus({
+      companion_version: '0.4.0',
+      plugin_connected: true
+    });
+    expect(legacy?.uploadHealth).toBeNull();
+
+    const withHealth = parseDesktopCompanionStatus({
+      companion_version: '0.5.0',
+      plugin_connected: true,
+      upload_health: {
+        connection: 'connected',
+        server_check: 'official',
+        settings_broken: false,
+        disk_full: false,
+        label: '1 refused',
+        waiting: 0,
+        refused: 1,
+        skipped: 0,
+        expired: 0,
+        held_unconfirmed: 0,
+        dropped_unconfirmed: 0,
+        last_sent_kind: null,
+        last_sent_at: null,
+        problems: [
+          {
+            seq: 5,
+            kind: 'career',
+            trainer: '123456',
+            state: 'refused',
+            reason: 'not_linked',
+            saved_at: 1000,
+            done_at: 1005,
+            retryable: true
+          }
+        ]
+      }
+    });
+    expect(withHealth?.uploadHealth?.refused).toBe(1);
+    expect(withHealth?.uploadHealth?.problems[0]?.reason).toBe('not_linked');
+
+    const { transport, session } = await connectSession('tok-health');
+    transport.emit({
+      protocolVersion: 1,
+      messageId: 'status-health',
+      sequence: 1,
+      timestamp: '2026-12-30T10:00:00Z',
+      type: 'client.status',
+      mode: 'snapshot',
+      payload: {
+        companion_version: '0.5.0',
+        plugin_connected: true,
+        upload_health: {
+          connection: 'connected',
+          server_check: 'official',
+          settings_broken: false,
+          disk_full: false,
+          label: '1 refused',
+          waiting: 0,
+          refused: 1,
+          skipped: 0,
+          expired: 0,
+          held_unconfirmed: 0,
+          dropped_unconfirmed: 0,
+          last_sent_kind: null,
+          last_sent_at: null,
+          problems: []
+        }
+      }
+    });
+    expect(session.desktopStatus?.uploadHealth?.refused).toBe(1);
+
+    session.setUploadHealth({
+      connection: 'connected',
+      server_check: 'official',
+      settings_broken: false,
+      disk_full: false,
+      label: 'Connected',
+      waiting: 0,
+      refused: 0,
+      skipped: 0,
+      expired: 0,
+      held_unconfirmed: 0,
+      dropped_unconfirmed: 0,
+      last_sent_kind: null,
+      last_sent_at: null,
+      problems: []
+    });
+    expect(session.desktopStatus?.uploadHealth?.refused).toBe(0);
+    expect(session.desktopStatus?.uploadLabel).toBe('Connected');
+    session.stop();
+  });
 });
