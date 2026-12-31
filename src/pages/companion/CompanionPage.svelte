@@ -74,6 +74,7 @@
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
   import { runOneShotHeadlessScreenshot } from './screenshot-worker';
+  import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
   function initialTabFromUrl(
     pathname: string,
@@ -96,7 +97,12 @@
 
   const initialSearch = typeof window !== 'undefined' ? window.location.search : '';
   const isPipWindow = isCompanionPipMode(initialSearch);
-  const canFloat = typeof window !== 'undefined' && !isPipWindow && isDocumentPipSupported();
+  // Umapyon has always-on-top for this, and its script does not reach the floating page's frame.
+  const canFloat =
+    typeof window !== 'undefined' &&
+    !isPipWindow &&
+    !isUmapyonWebview() &&
+    isDocumentPipSupported();
 
   const initialRoute =
     typeof window !== 'undefined'

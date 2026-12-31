@@ -27,6 +27,7 @@
   import { browserProofPort } from '@/services/http/browser-proof';
   import type { ShellDecorationTargets } from './christmas/decorate-shell';
   import { syncAdPlaceholders } from '@/services/ads/ad-placeholders';
+  import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
   interface Props {
     children: Snippet;
@@ -242,6 +243,11 @@
       console.warn('Feedback could not be loaded. Opening it again will retry.', error);
     }
   }
+
+  onMount(() => {
+    if (isUmapyonWebview())
+      void import('./umapyon-window').then((window) => window.startUmapyonWindow());
+  });
 
   onMount(() => {
     const port = browserProofPort;

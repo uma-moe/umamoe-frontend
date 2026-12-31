@@ -1,6 +1,6 @@
 <script lang="ts">
   import { trainerDisplayName } from '@/lib/profile/trainer-name';
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
   import TextField from '@/components/controls/TextField.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
@@ -10,6 +10,8 @@
   import { authRepository } from '@/services/auth/auth-repository';
   import { beginLogin, completeLogin, safeAuthReturnTo } from '@/services/auth/auth-login';
   import type { DevLoginAccount } from '@/services/auth/auth-types';
+  import { umapyonLoginStatus } from '@/services/auth/umapyon-login';
+  import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
   let loading = $state<'google' | 'discord' | 'dev' | ''>('');
   let error = $state('');
@@ -23,6 +25,8 @@
     error = '';
     try {
       await beginLogin(provider);
+      // The webview stays on this page while the system browser signs in.
+      if (isUmapyonWebview()) loading = '';
     } catch (reason) {
       error =
         reason instanceof Error ? reason.message : 'The sign-in service could not be reached.';
@@ -70,6 +74,9 @@
     void loadDevAccounts(trimmed);
   }
 
+  // A sign-in left behind must not greet the next visit to this page.
+  onDestroy(() => umapyonLoginStatus.set({ kind: 'idle' }));
+
   onMount(() => {
     if (!import.meta.env.DEV) return;
     void loadDevAccounts();
@@ -111,13 +118,34 @@
         >
           {error}
         </p>
+      {:else if $umapyonLoginStatus.kind === 'failed'}
+        <p
+          class="error"
+          role="alert"
+        >
+          {$umapyonLoginStatus.message}
+        </p>
+      {:else if $umapyonLoginStatus.kind === 'waiting'}
+        <p
+          class="browser-status"
+          role="status"
+        >
+          Finish signing in in your browser.
+        </p>
+      {:else if $umapyonLoginStatus.kind === 'finishing'}
+        <p
+          class="browser-status"
+          role="status"
+        >
+          Signing you in...
+        </p>
       {/if}
 
       <div class="provider-buttons">
         <button
           class="provider-btn google"
           type="button"
-          disabled={!!loading}
+          disabled={!!loading || $umapyonLoginStatus.kind === 'finishing'}
           onclick={() => login('google')}
         >
           {#if loading === 'google'}
@@ -136,7 +164,7 @@
         <button
           class="provider-btn discord"
           type="button"
-          disabled={!!loading}
+          disabled={!!loading || $umapyonLoginStatus.kind === 'finishing'}
           onclick={() => login('discord')}
         >
           {#if loading === 'discord'}
@@ -246,6 +274,11 @@
     margin: -0.75rem 0 1rem;
     color: var(--accent-error);
     font-size: 0.75rem;
+  }
+  .browser-status {
+    margin: -0.75rem 0 1rem;
+    color: var(--text-secondary);
+    font-size: 0.875rem;
   }
   .provider-buttons {
     display: flex;

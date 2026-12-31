@@ -991,42 +991,45 @@
       />
     </div>
 
-    <div class="layout-bar-row">
-      <strong>Browser</strong>
-      <div class="browser-control-group">
-        <div class="browser-select-wrap">
-          <SelectField
-            id="companion-browser-select"
-            label="Companion browser"
-            hideLabel
-            options={browserSelectOptions}
-            value={selectedBrowser}
-            disabled={!isConnected}
-            onchange={(next) => {
-              selectedBrowser = next;
+    <!-- Only Umapyon 0.2.0 and older open the companion in a browser and send this list. -->
+    {#if desktop?.availableBrowsers.length}
+      <div class="layout-bar-row">
+        <strong>Browser</strong>
+        <div class="browser-control-group">
+          <div class="browser-select-wrap">
+            <SelectField
+              id="companion-browser-select"
+              label="Companion browser"
+              hideLabel
+              options={browserSelectOptions}
+              value={selectedBrowser}
+              disabled={!isConnected}
+              onchange={(next) => {
+                selectedBrowser = next;
+                if (isConnected) {
+                  session.updateDesktopSettings({ companionBrowser: next });
+                }
+              }}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!isConnected || silentModeActive}
+            onclick={() => {
               if (isConnected) {
-                session.updateDesktopSettings({ companionBrowser: next });
+                session.updateDesktopSettings({
+                  companionBrowser: selectedBrowser,
+                  relaunchWindow: true
+                });
               }
             }}
-          />
+          >
+            Reopen
+          </Button>
         </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={!isConnected || silentModeActive}
-          onclick={() => {
-            if (isConnected) {
-              session.updateDesktopSettings({
-                companionBrowser: selectedBrowser,
-                relaunchWindow: true
-              });
-            }
-          }}
-        >
-          Reopen
-        </Button>
       </div>
-    </div>
+    {/if}
     {#if desktop}
       <Checkbox
         id="desktop-open-on-game-start"

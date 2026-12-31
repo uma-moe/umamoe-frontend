@@ -106,6 +106,7 @@
     TIME_OPTIONS,
     WEATHER_OPTIONS
   } from '@/pages/simulator/simulator-session.svelte';
+  import { openTab, openWithoutTab } from '@/services/umapyon/umapyon-bridge';
 
   type FinishBuildPurpose = 'parent' | 'ace';
   type TeamTrialsGoal = OptimizeTtGoal;
@@ -936,7 +937,7 @@
   async function handleOpenFullOptimizer(): Promise<void> {
     if (aceOpeningFull) return;
     aceOpeningFull = true;
-    const tab = window.open('', '_blank');
+    const tab = openTab();
     try {
       const path = await buildCareerOptimizerUrl(career, {
         runningStyle: aceRunningStyle,
@@ -961,7 +962,7 @@
       });
       const url = new URL(path, window.location.origin).href;
       if (tab) tab.location.replace(url);
-      else window.location.assign(url);
+      else openWithoutTab(url);
     } catch {
       tab?.close();
     } finally {

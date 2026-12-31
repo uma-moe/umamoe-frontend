@@ -12,6 +12,7 @@
   import type { CareerDraftRecommendation } from './career-draft-repository';
   import { CAREER_PLAN_STYLE_OPTIONS } from './career-plan-repository';
   import CareerParentRanking from './CareerParentRanking.svelte';
+  import { openTab, openWithoutTab } from '@/services/umapyon/umapyon-bridge';
 
   interface Props {
     accountId: string;
@@ -58,7 +59,7 @@
     if (pricingBusy) return;
     pricingBusy = true;
     pricingError = '';
-    const tab = window.open('', '_blank');
+    const tab = openTab();
     try {
       const path = await buildDraftOptimizerPath({
         cardId: draft.card_id,
@@ -72,7 +73,7 @@
       }
       const url = new URL(path, window.location.origin).href;
       if (tab) tab.location.replace(url);
-      else window.location.assign(url);
+      else openWithoutTab(url);
     } catch (reason: unknown) {
       tab?.close();
       pricingError = reason instanceof Error ? reason.message : 'Could not open the simulator.';

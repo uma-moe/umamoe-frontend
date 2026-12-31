@@ -119,6 +119,7 @@
   import SetupTraineeField from './SetupTraineeField.svelte';
   import SetupTraineeStep from './SetupTraineeStep.svelte';
   import './career-setup-binder.css';
+  import { openTab, openWithoutTab } from '@/services/umapyon/umapyon-bridge';
 
   interface Props {
     accountId: string;
@@ -880,7 +881,7 @@
     if (!workingUma.cardId || !workingUma.statTargets || pricingBusy) return;
     pricingBusy = true;
     umaError = '';
-    const tab = window.open('', '_blank');
+    const tab = openTab();
     try {
       const path = await buildDraftOptimizerPath({
         cardId: workingUma.cardId,
@@ -901,7 +902,7 @@
       }
       const url = new URL(path, window.location.origin).href;
       if (tab) tab.location.replace(url);
-      else window.location.assign(url);
+      else openWithoutTab(url);
     } catch (reason: unknown) {
       tab?.close();
       umaError = reason instanceof Error ? reason.message : 'Could not open simulator.';

@@ -254,6 +254,8 @@
   import CareerSparkReadiness from './panel/CareerSparkReadiness.svelte';
   import CareerTurnFooter from './panel/CareerTurnFooter.svelte';
   import CareerActiveSetupStrip from './panel/CareerActiveSetupStrip.svelte';
+  import { openTab, openWithoutTab } from '@/services/umapyon/umapyon-bridge';
+  import { isUmapyonWebview } from '@/services/umapyon/umapyon-webview';
 
   interface Props {
     session: CompanionBridgeSession;
@@ -2236,15 +2238,12 @@
     optimizerBusy = true;
     actionError = '';
     actionFeedback = '';
-    const tab = window.open('', '_blank');
+    const tab = openTab();
     try {
       const path = await buildCareerOptimizerUrl(career);
       const url = new URL(path, window.location.origin).href;
-      if (tab) {
-        tab.location.replace(url);
-      } else {
-        window.location.assign(url);
-      }
+      if (tab) tab.location.replace(url);
+      else openWithoutTab(url);
     } catch (reason: unknown) {
       tab?.close();
       actionError =
@@ -2261,10 +2260,9 @@
     simulatorRunner.uma = buildCareerSimulatorUma(career);
     saveSimulatorRunner();
     const url = new URL('/simulator/hp', window.location.origin).href;
-    const tab = window.open(url, '_blank');
-    if (!tab) {
-      window.location.assign(url);
-    }
+    // The runner is saved in this window's storage, so Umapyon has to open the calculator in place.
+    const tab = isUmapyonWebview() ? null : window.open(url, '_blank');
+    if (!tab) window.location.assign(url);
   }
 
   async function handleCopyBuildCode(): Promise<void> {
