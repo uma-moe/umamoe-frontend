@@ -26,7 +26,7 @@ Players pick the main text size in Appearance, from 12 to 20px. The default is 1
 
 - **Never shrink to fit.** The Career Helper uses `computeCompanionStageGeometry`, which can zoom up for large windows but never below 1. Taller content scrolls.
 - **The next action comes first.** The live view shows status, then an open event or race, then the training offers. Everything a player checks less often goes below.
-- **No page header during a career turn.** The tabs, account and window controls are in the Companion menu (`CompanionMenu.svelte`) beside the layout and tools buttons.
+- **No page header during a career turn.** The tabs, account and window controls are in the Companion menu (`CompanionMenu.svelte`) beside the layout and tools buttons. It moves to the bottom right corner while the turn header is scrolled away. Players can also hide the site sidebar there, and the menu then has the home link and feedback.
 - **Fill the window.** The main list grows into the free height, so extra space shows more rows.
 - **One column beside the game.** Use two columns only when each one still fits its content at full text size. If names get cut, drop a column of details or stack the panels.
 - **Made for PC.** The Companion runs beside the game or on a second screen, so do not add phone layouts. Live panels stack in narrow windows (`@container cockpit`), and the training table scrolls sideways under its pinned labels.

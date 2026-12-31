@@ -12,6 +12,7 @@
     windowMenuItems,
     type CompanionTab
   } from './companion-navigation';
+  import { sidebarHidden, toggleSidebar } from './companion-sidebar';
 
   interface Props {
     activeTab: CompanionTab;
@@ -24,6 +25,7 @@
     onAppearance: () => void;
     onWindowAction: (action: DesktopWindowAction) => void;
     onFloat: () => void;
+    onFeedback: () => void;
   }
 
   let {
@@ -36,7 +38,8 @@
     onSelectTab,
     onAppearance,
     onWindowAction,
-    onFloat
+    onFloat,
+    onFeedback
   }: Props = $props();
 
   type MenuEntry = MenuItem & { run?: () => void };
@@ -94,11 +97,28 @@
 
     return entries;
   });
+  // The sidebar has these while it is visible.
+  const siteEntries = $derived<MenuEntry[]>([
+    {
+      id: 'sidebar',
+      label: 'Hide sidebar',
+      toggle: true,
+      checked: $sidebarHidden,
+      run: toggleSidebar
+    },
+    ...($sidebarHidden
+      ? [
+          { id: 'home', label: 'uma.moe home', icon: 'home', href: '/' } as const,
+          { id: 'feedback', label: 'Send feedback', icon: 'send', run: onFeedback } as const
+        ]
+      : [])
+  ]);
   const entries = $derived(
-    [tabEntries, accountEntries, displayEntries, windowEntries].flatMap((group, groupIndex) =>
-      group.map((entry, index) =>
-        groupIndex > 0 && index === 0 ? { ...entry, separator: true } : entry
-      )
+    [tabEntries, accountEntries, displayEntries, siteEntries, windowEntries].flatMap(
+      (group, groupIndex) =>
+        group.map((entry, index) =>
+          groupIndex > 0 && index === 0 ? { ...entry, separator: true } : entry
+        )
     )
   );
 </script>

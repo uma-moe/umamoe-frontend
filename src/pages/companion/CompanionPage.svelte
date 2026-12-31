@@ -69,6 +69,7 @@
   import CompanionChromeHeader from './CompanionChromeHeader.svelte';
   import CompanionMenu from './CompanionMenu.svelte';
   import type { CompanionTab } from './companion-navigation';
+  import { sidebarHidden } from './companion-sidebar';
   import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
@@ -150,7 +151,7 @@
 
   const layoutHistory = new LayoutHistory();
   const canvas = new HudCanvas();
-  canvas.pageMenu = companionMenu;
+  canvas.pageMenu = headerMenu;
   setHudCanvas(canvas);
   const session = new CompanionBridgeSession();
   const umapyon = new UmapyonConnection(session);
@@ -344,6 +345,46 @@
   const isPlayingTurn = $derived(
     activeTab === 'career' && careerCockpitActive && careerEndView === null
   );
+  // The turn header scrolls away, so the menu moves to the corner of the window until it is back.
+  let isHeaderMenuVisible = $state(true);
+  const floatsMenu = $derived(isPlayingTurn && !editingLayout && !isHeaderMenuVisible);
+
+  $effect(() => {
+    if (!isPlayingTurn || !$sidebarHidden) return;
+
+    document.documentElement.dataset.companionSidebar = 'hidden';
+    return () => {
+      delete document.documentElement.dataset.companionSidebar;
+    };
+  });
+
+  // The sidebar opens feedback while it is visible. This copy loads only from the menu.
+  let FeedbackDialog =
+    $state<typeof import('@/components/feedback/SuggestionDialog.svelte').default>();
+  let feedbackOpen = $state(false);
+
+  async function openFeedback(): Promise<void> {
+    try {
+      FeedbackDialog ??= (await import('@/components/feedback/SuggestionDialog.svelte')).default;
+      feedbackOpen = true;
+    } catch (error: unknown) {
+      console.warn('Feedback could not be loaded. Opening it again will retry.', error);
+    }
+  }
+
+  function trackHeaderMenu(node: HTMLElement) {
+    const observer = new IntersectionObserver(
+      ([entry]) => (isHeaderMenuVisible = (entry?.intersectionRatio ?? 0) >= 0.9),
+      { threshold: 0.9 }
+    );
+    observer.observe(node);
+
+    return () => {
+      observer.disconnect();
+      isHeaderMenuVisible = false;
+    };
+  }
+
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
   const stageWidth = $derived(stageGeometry.stageWidth);
   const stageScale = $derived(fitViewportHeight ? stageGeometry.scale : 1);
@@ -798,7 +839,21 @@
     onAppearance={() => (appearanceOpen = true)}
     onWindowAction={(action) => session.sendWindowAction(action)}
     onFloat={() => void handleOpenPip()}
+    onFeedback={() => void openFeedback()}
   />
+{/snippet}
+
+{#if FeedbackDialog}
+  <FeedbackDialog
+    bind:open={feedbackOpen}
+    companion
+  />
+{/if}
+
+{#snippet headerMenu()}
+  <div {@attach trackHeaderMenu}>
+    {@render companionMenu()}
+  </div>
 {/snippet}
 
 <svelte:window
@@ -923,6 +978,7 @@
         <div
           bind:this={viewportEl}
           class="companion-viewport"
+          class:has-floating-menu={floatsMenu}
         >
           <main
             bind:this={stageEl}
@@ -1121,6 +1177,11 @@
             />
           {/if}
         </div>
+        {#if floatsMenu}
+          <div class="floating-menu">
+            {@render companionMenu()}
+          </div>
+        {/if}
         {#if editingLayout && previewingLayout}
           <div class="preview-bar">
             <Button
