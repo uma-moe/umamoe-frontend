@@ -734,3 +734,16 @@
     min-height: 46px;
   }
 }
+
+/* A player can hide the sidebar during a career turn. The Companion menu brings it back. */
+:global(:root[data-companion-sidebar='hidden']) .app-shell[data-companion] {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+:global(:root[data-companion-sidebar='hidden']) .app-shell[data-companion] .side-rail {
+  display: none;
+}
+
+:global(:root[data-companion-sidebar='hidden']) .app-shell[data-companion] .route-content {
+  grid-column: 1;
+}

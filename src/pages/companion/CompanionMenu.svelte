@@ -1,5 +1,6 @@
 <script lang="ts">
   import Menu, { type MenuItem } from '@/components/navigation/Menu.svelte';
+  import { requestFeedback } from '@/layouts/feedback-request';
   import { verifiedTrainerOptions } from '@/lib/profile/trainer-name';
   import { authReady, authUser, recordsAccess } from '@/services/auth/auth-state';
   import type { LinkedAccount } from '@/services/auth/auth-types';
@@ -12,6 +13,7 @@
     windowMenuItems,
     type CompanionTab
   } from './companion-navigation';
+  import { sidebarHidden, toggleSidebar } from './companion-sidebar';
 
   interface Props {
     activeTab: CompanionTab;
@@ -94,11 +96,28 @@
 
     return entries;
   });
+  // The sidebar has these while it is visible.
+  const siteEntries = $derived<MenuEntry[]>([
+    {
+      id: 'sidebar',
+      label: 'Hide sidebar',
+      toggle: true,
+      checked: $sidebarHidden,
+      run: toggleSidebar
+    },
+    ...($sidebarHidden
+      ? [
+          { id: 'home', label: 'uma.moe home', icon: 'home', href: '/' } as const,
+          { id: 'feedback', label: 'Send feedback', icon: 'send', run: requestFeedback } as const
+        ]
+      : [])
+  ]);
   const entries = $derived(
-    [tabEntries, accountEntries, displayEntries, windowEntries].flatMap((group, groupIndex) =>
-      group.map((entry, index) =>
-        groupIndex > 0 && index === 0 ? { ...entry, separator: true } : entry
-      )
+    [tabEntries, accountEntries, displayEntries, siteEntries, windowEntries].flatMap(
+      (group, groupIndex) =>
+        group.map((entry, index) =>
+          groupIndex > 0 && index === 0 ? { ...entry, separator: true } : entry
+        )
     )
   );
 </script>

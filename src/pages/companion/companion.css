@@ -46,6 +46,21 @@
   scrollbar-gutter: stable;
 }
 
+.floating-menu {
+  position: absolute;
+  z-index: 20;
+  right: calc(var(--companion-gutter) + 6px);
+  bottom: 8px;
+  border-radius: var(--radius-sm);
+  background: var(--card-surface-bg);
+  box-shadow: var(--shadow-dropdown);
+}
+
+/* Leaves room below the last row, so the floating menu never covers it. */
+.companion-viewport.has-floating-menu {
+  padding-bottom: calc(var(--companion-control-height) + 16px);
+}
+
 .companion-body {
   position: relative;
   display: flex;
