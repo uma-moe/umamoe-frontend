@@ -24,7 +24,7 @@ Used on phones during casual play and on desktop monitors for deep build analysi
 
 ## Capabilities and Constraints
 
-- Svelte 5 + Vite TypeScript SPA with strict base-shell performance budgets (`<= 100 KiB` compressed JS, `<= 35 KiB` compressed CSS) enforced by `npm run check:budgets` and static SEO/AI-discovery verification via `npm run check:seo`.
+- Svelte 5 + Vite TypeScript SPA with strict base-shell performance budgets (`<= 150 KiB` compressed JS, `<= 35 KiB` compressed CSS) enforced by `npm run check:budgets` and static SEO/AI-discovery verification via `npm run check:seo`.
 - Dual-build browser compatibility (see `BROWSER_SUPPORT.md`): modern build targets Chromium 109 (Windows 7), Firefox 115 ESR, Safari 16.4, and iOS 16.4+, with a legacy compatibility build down to Chrome 64, Edge 79, Firefox 68, Safari 12.1, and iOS 12.2. Critical flows stay usable when newer CSS features (`:has()`, container queries, older Safari flex `gap`) are absent.
 - Core domains: Home, Database (inheritance, support-card, and UQL search), Veterans and Lineage Planner, CM Data, Team Trials, Race Analysis and dual-view Race Replay (stage + course map), Simulator (Race Simulator, HP Calculator, Build Optimizer, Team Compare), Skill Explorer, Master Data SQL explorer, Gacha Simulator, 3D Racecourse Viewer, Timeline and Carat Planner, Clubs, Rankings, Activity, Statistics, Research, and Career Helper (in-run training offers, event effects, SP/skill decisions, and pre-race odds).
 - Copy rules (see `AGENTS.md`): plain, direct game terminology with zero marketing fluff, no em dashes, no middots, and no prose semicolons, using a plain hyphen (`-`) for empty or missing values.
