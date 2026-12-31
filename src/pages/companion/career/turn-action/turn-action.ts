@@ -11,7 +11,7 @@ export const GREAT_MOOD = 5;
 // A date that returns this much energy on average is worth taking instead of a plain rest.
 export const DATE_ENERGY_FOR_REST = 30;
 
-// Some turns cannot be spent on dates (races, summer camp), so leave a few turns per date left.
+// Some turns cannot be spent on dates (races, Summer Camp), so leave a few turns per date left.
 export const TURNS_PER_REMAINING_DATE = 4;
 
 // A third race in a row risks a mood drop or a negative condition.
@@ -28,6 +28,8 @@ export type TurnAction =
   | { kind: 'train'; facilityLabel: string; evScore: number }
   | { kind: 'rest'; failRate: number }
   | { kind: 'rec' }
+  | { kind: 'restAndRec'; reason: 'energy'; failRate: number }
+  | { kind: 'restAndRec'; reason: 'mood' }
   | { kind: 'date'; date: DateOption; reason: 'chain' | 'energy' | 'mood' }
   | { kind: 'race'; raceName: string; isGoal: boolean; evScore: number | null };
 
@@ -42,8 +44,8 @@ export function recommendTurnAction(params: {
   consecutiveRaces: number;
   mood: number;
   turnsLeft: number;
-  /** False on turns the game blocks dates, such as summer camp. */
-  canDate: boolean;
+  /** The game merges Rest and Recreation during Summer Camp, and blocks dates. */
+  isSummerCamp: boolean;
   dateOptions: readonly DateOption[];
 }): TurnAction | null {
   const { bestTraining, goalRaceToday, bestRaceToday, consecutiveRaces, mood } = params;
@@ -59,7 +61,7 @@ export function recommendTurnAction(params: {
 
   // Without a training offer this is not a normal home turn, so Rec may not be available.
   const isHomeTurn = bestTraining !== null;
-  const dateOptions = isHomeTurn && params.canDate ? params.dateOptions : [];
+  const dateOptions = isHomeTurn && !params.isSummerCamp ? params.dateOptions : [];
 
   const urgentDate = findUrgentDate(dateOptions, params.turnsLeft);
   if (urgentDate) return { kind: 'date', date: urgentDate, reason: 'chain' };
@@ -69,6 +71,10 @@ export function recommendTurnAction(params: {
     const energyDate = findEnergyDate(dateOptions);
     if (energyDate) return { kind: 'date', date: energyDate, reason: 'energy' };
 
+    if (params.isSummerCamp) {
+      return { kind: 'restAndRec', reason: 'energy', failRate: bestFailRate };
+    }
+
     return { kind: 'rest', failRate: bestFailRate };
   }
 
@@ -76,7 +82,7 @@ export function recommendTurnAction(params: {
     const moodDate = findMoodDate(dateOptions);
     if (moodDate) return { kind: 'date', date: moodDate, reason: 'mood' };
 
-    return { kind: 'rec' };
+    return params.isSummerCamp ? { kind: 'restAndRec', reason: 'mood' } : { kind: 'rec' };
   }
 
   const trainingEv = bestTraining?.evScore ?? 0;
@@ -152,6 +158,14 @@ export function describeTurnAction(action: TurnAction): { label: string; reason:
       return {
         label: 'Rec',
         reason: 'Rec, mood is below Great'
+      };
+    case 'restAndRec':
+      return {
+        label: 'Rest & Rec',
+        reason:
+          action.reason === 'energy'
+            ? `Rest & Rec, the best training fails ${action.failRate}%`
+            : 'Rest & Rec, mood is below Great'
       };
     case 'date':
       return { label: 'Date', reason: describeDateReason(action) };

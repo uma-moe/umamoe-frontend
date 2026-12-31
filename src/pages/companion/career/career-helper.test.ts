@@ -325,6 +325,25 @@ describe('career-helper pure calculations', () => {
     expect(goodMood?.turnAction).toEqual({ kind: 'rec' });
   });
 
+  it.each([
+    { turn: 36, kind: 'rec' },
+    { turn: 37, kind: 'restAndRec' },
+    { turn: 40, kind: 'restAndRec' },
+    { turn: 41, kind: 'rec' },
+    { turn: 60, kind: 'rec' },
+    { turn: 61, kind: 'restAndRec' },
+    { turn: 64, kind: 'restAndRec' },
+    { turn: 65, kind: 'rec' }
+  ])('suggests $kind for low mood on turn $turn', ({ turn, kind }) => {
+    const model = buildLiveCareerViewModel({
+      turn: { ...SAMPLE_CAREER_TURN, turn, mood: 4 },
+      packet: null,
+      catalog: makeTestCatalog()
+    });
+
+    expect(model?.turnAction?.kind).toBe(kind);
+  });
+
   it('shows energy from a same-turn event over the training turn snapshot', () => {
     const packetAfterEvent: LiveCareerPacketPayload = {
       ...SAMPLE_CAREER_PACKET,

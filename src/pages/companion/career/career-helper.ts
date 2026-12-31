@@ -4054,7 +4054,7 @@ export function buildLiveCareerViewModel(params: {
     consecutiveRaces,
     mood,
     turnsLeft: maxTurns - turnNumber,
-    canDate: !isSummerTurn(turnNumber),
+    isSummerCamp: isSummerTurn(turnNumber),
     dateOptions: buildDateOptions({
       deckPartners,
       supportChains: catalog.supportChains,
