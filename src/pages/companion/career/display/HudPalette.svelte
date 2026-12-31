@@ -22,13 +22,15 @@
   interface Props {
     widgets: HudWidget[];
     source: LayoutEditSource;
-    /** A saved widget to open in the code editor. */
+    /** A saved widget to open in the code editor when the palette appears. */
     editing?: WidgetId;
+    /** Clears `editing`, because the palette appears again after every block selection. */
+    oneditclose: () => void;
     onwidgets: (next: HudWidget[]) => void;
     onselect: (block: TrainingBlock) => void;
   }
 
-  let { widgets, source, editing, onwidgets, onselect }: Props = $props();
+  let { widgets, source, editing, oneditclose, onwidgets, onselect }: Props = $props();
 
   const canvas = getHudCanvas();
   const surface = $derived(canvas.surface);
@@ -55,6 +57,11 @@
   const examples = $derived(
     slot ? widgetExamples.map((example) => newWidget(widgets, slot, example)) : []
   );
+
+  function closeEditor() {
+    draft = undefined;
+    oneditclose();
+  }
 
   function withoutStats(parts: HudPart[]) {
     return parts.filter((part) => !CAREER_STAT_KEYS.some((key) => key === part));
@@ -173,10 +180,10 @@
     initial={draft}
     dataJson={source.getWidgetData()}
     onapply={(next) => {
-      draft = undefined;
+      closeEditor();
       onwidgets(next);
     }}
-    onclose={() => (draft = undefined)}
+    onclose={closeEditor}
   />
 {/if}
 

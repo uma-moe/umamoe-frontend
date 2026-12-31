@@ -137,7 +137,7 @@
   let sidebarWidth = $state(0);
   let bodyWidth = $state(1000);
   let editOnOpen = $state(false);
-  let widgetInEditor = $state.raw<{ id?: WidgetId }>({});
+  let widgetToEdit = $state<WidgetId>();
   let displaySaveFailed = $state(false);
   let careerEndView = $state<'reroll' | 'finish' | null>(null);
   let pipOpening = $state(false);
@@ -200,7 +200,7 @@
     layoutHistory.start(JSON.stringify(displayDraft));
     editSource = source;
     editorTab = 'widgets';
-    widgetInEditor = {};
+    widgetToEdit = undefined;
     editOnOpen = false;
     editingLayout = true;
   }
@@ -864,7 +864,7 @@
                   onstats={arrangeStats}
                   oneditcode={() => {
                     if (selectedBlock && isWidgetId(selectedBlock)) {
-                      widgetInEditor = { id: selectedBlock };
+                      widgetToEdit = selectedBlock;
                       selectBlock(undefined);
                     }
                   }}
@@ -878,15 +878,14 @@
               {:else if editorTab === 'look'}
                 <LookEditor bind:draft={displayDraft} />
               {:else}
-                {#key widgetInEditor}
-                  <HudPalette
-                    widgets={displayDraft.widgets}
-                    source={editSource}
-                    editing={widgetInEditor.id}
-                    onselect={selectBlock}
-                    onwidgets={applyWidgets}
-                  />
-                {/key}
+                <HudPalette
+                  widgets={displayDraft.widgets}
+                  source={editSource}
+                  editing={widgetToEdit}
+                  oneditclose={() => (widgetToEdit = undefined)}
+                  onselect={selectBlock}
+                  onwidgets={applyWidgets}
+                />
               {/if}
             </HudSidebar>
           </div>

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
-import { hideBlock, openEditorTab, selectBlock } from './fixtures/hud-editor';
+import { hideBlock, hudEditor, openEditorTab, selectBlock } from './fixtures/hud-editor';
 
 function button(page: Page, name: string) {
   return page.getByRole('button', { name, exact: true });
@@ -103,6 +103,34 @@ test('hiding, editing and deleting widgets respect layout cancellation', async (
   await button(page, 'Cancel').click();
   await expect(page.locator('[data-training-block="widget2"]')).toBeHidden();
 });
+
+for (const dismissal of ['Apply changes', 'Cancel', 'Close']) {
+  test(`the code editor stays closed after ${dismissal}`, async ({ page }) => {
+    await editWidgets(page);
+    await button(page, 'Add widget').click();
+    await selectBlock(page, 'Energy gauge');
+    await button(page, 'Edit code').click();
+
+    const editor = page.getByRole('dialog', { name: 'Custom widgets' });
+    await expect(editor).toBeVisible();
+    await editor.getByRole('button', { name: dismissal }).click();
+    await expect(editor).toBeHidden();
+
+    await selectBlock(page, 'Energy gauge');
+    await hudEditor(page).getByRole('button', { name: 'Back to widgets' }).click();
+    await expect(hudEditor(page).getByRole('heading', { name: 'Custom widgets' })).toBeVisible();
+    await expect(editor).toBeHidden();
+
+    await openEditorTab(page, 'Look');
+    await openEditorTab(page, 'Widgets');
+    await expect(hudEditor(page).getByRole('heading', { name: 'Custom widgets' })).toBeVisible();
+    await expect(editor).toBeHidden();
+
+    await selectBlock(page, 'Energy gauge');
+    await button(page, 'Edit code').click();
+    await expect(editor).toBeVisible();
+  });
+}
 
 test('widgets cannot see session storage, access browser APIs or load remote resources', async ({
   page
