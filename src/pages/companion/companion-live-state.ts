@@ -16,7 +16,13 @@ import { stripUnityTags } from './unity-rich-text';
 export type { UploadHealth, UploadProblem };
 
 export type DesktopWindowLayout =
-  'right-half' | 'right-third' | 'full' | 'beside-game' | 'career-slot' | 'pop-out';
+  | 'right-half'
+  | 'right-third'
+  | 'full'
+  | 'beside-game'
+  | 'career-slot'
+  | 'game-overlay'
+  | 'pop-out';
 
 export type GameDisplayMode = 'windowed' | 'bordered-full' | 'borderless';
 
@@ -34,6 +40,8 @@ export interface ScreenshotRenderRequestPayload {
 
 export type DesktopWindowAction =
   | DesktopWindowLayout
+  | 'toggle-overlay'
+  | 'toggle-overlay-lock'
   | 'game-windowed'
   | 'game-bordered-full'
   | 'game-borderless'
@@ -53,6 +61,7 @@ export interface DesktopCompanionCapabilities {
   alwaysOnTop: boolean;
   gameDisplay: boolean;
   careerSlot: boolean;
+  overlayTransparency: boolean;
   autoUpdate: boolean;
 }
 
@@ -89,6 +98,8 @@ export interface DesktopCompanionStatus {
   setupCompleted: boolean;
   openOnGameStart: boolean;
   windowOpacity: number | null;
+  overlayActive: boolean;
+  overlayClickThroughLocked: boolean;
   windowLayout: DesktopWindowLayout;
   gameDisplayMode: GameDisplayMode;
   companionBrowser: string;
@@ -458,6 +469,9 @@ function parseWindowLayout(value: unknown): DesktopWindowLayout {
     case 'career-slot':
     case 'career_slot':
       return 'career-slot';
+    case 'game-overlay':
+    case 'game_overlay':
+      return 'game-overlay';
     case 'pop-out':
     case 'pop_out':
       return 'pop-out';
@@ -480,7 +494,14 @@ function parseGameDisplayMode(value: unknown): GameDisplayMode {
 
 export function toDesktopWireWindowLayout(
   layout: DesktopWindowLayout
-): 'right_half' | 'right_third' | 'full' | 'beside_game' | 'career_slot' | 'pop_out' {
+):
+  | 'right_half'
+  | 'right_third'
+  | 'full'
+  | 'beside_game'
+  | 'career_slot'
+  | 'game_overlay'
+  | 'pop_out' {
   switch (layout) {
     case 'right-third':
       return 'right_third';
@@ -490,6 +511,8 @@ export function toDesktopWireWindowLayout(
       return 'beside_game';
     case 'career-slot':
       return 'career_slot';
+    case 'game-overlay':
+      return 'game_overlay';
     case 'pop-out':
       return 'pop_out';
     default:
@@ -509,6 +532,12 @@ export function toDesktopWireWindowAction(action: DesktopWindowAction): string {
       return 'snap_beside_game';
     case 'career-slot':
       return 'snap_career_slot';
+    case 'game-overlay':
+      return 'game_overlay';
+    case 'toggle-overlay':
+      return 'toggle_overlay';
+    case 'toggle-overlay-lock':
+      return 'toggle_overlay_lock';
     case 'pop-out':
       return 'snap_pop_out';
     case 'game-windowed':
@@ -540,6 +569,8 @@ export function formatDesktopWindowLayout(layout: DesktopWindowLayout): string {
       return 'Beside game';
     case 'career-slot':
       return 'Career slot';
+    case 'game-overlay':
+      return 'Full Game Overlay';
     case 'pop-out':
       return 'Pop-out';
     default:
@@ -708,6 +739,8 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
     setupCompleted: asBool(payload.setup_completed),
     openOnGameStart: asBool(payload.open_on_game_start, true),
     windowOpacity: isWindowOpacity(payload.window_opacity) ? payload.window_opacity : null,
+    overlayActive: asBool(payload.overlay_active),
+    overlayClickThroughLocked: asBool(payload.overlay_click_through_locked),
     windowLayout: parseWindowLayout(payload.window_layout),
     gameDisplayMode: parseGameDisplayMode(payload.game_display_mode),
     companionBrowser: asString(payload.companion_browser, 'auto').trim().toLowerCase() || 'auto',
@@ -748,6 +781,7 @@ export function parseDesktopCompanionStatus(payload: unknown): DesktopCompanionS
       alwaysOnTop: asBool(caps.always_on_top, true),
       gameDisplay: asBool(caps.game_display, true),
       careerSlot: asBool(caps.career_slot, true),
+      overlayTransparency: asBool(caps.overlay_transparency, false),
       autoUpdate: asBool(caps.auto_update, true)
     }
   };

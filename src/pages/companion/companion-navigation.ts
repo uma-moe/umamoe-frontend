@@ -35,6 +35,15 @@ export function connectionLabel(
 export function windowMenuItems(status: DesktopCompanionStatus | null): MenuItem[] {
   const capabilities = status?.capabilities;
   const items: MenuItem[] = [];
+  if (capabilities?.overlayTransparency) {
+    items.push({
+      id: 'game-overlay',
+      label: 'Full Game Overlay (F7)',
+      description: 'Transparent click-through HUD over the game',
+      icon: 'eye',
+      checked: status?.windowLayout === 'game-overlay'
+    });
+  }
   if (capabilities?.careerSlot ?? true) {
     items.push({
       id: 'career-slot',
@@ -95,6 +104,15 @@ export function windowMenuItems(status: DesktopCompanionStatus | null): MenuItem
         checked: status?.gameDisplayMode === 'borderless'
       }
     );
+  }
+  if (capabilities?.overlayTransparency && status?.windowLayout === 'game-overlay') {
+    items.push({
+      id: 'toggle-overlay-lock',
+      label: 'Lock Overlay Click-through (F8)',
+      toggle: true,
+      checked: Boolean(status?.overlayClickThroughLocked),
+      separator: true
+    });
   }
   const canStayOnTop = capabilities?.alwaysOnTop ?? true;
   if (canStayOnTop) {

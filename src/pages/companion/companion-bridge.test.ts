@@ -2665,11 +2665,12 @@ describe('parseDesktopCompanionStatus capability normalization', () => {
       autoUpdate: false,
       alwaysOnTop: false,
       gameDisplay: false,
-      careerSlot: false
+      careerSlot: false,
+      overlayTransparency: false
     });
   });
 
-  it('defaults omitted or non-boolean capability fields to true except localAutomation', () => {
+  it('defaults omitted or non-boolean capability fields to true except opt-in capabilities', () => {
     const omittedCapsStatus = parseDesktopCompanionStatus({
       companion_version: '0.2.0'
     });
@@ -2681,7 +2682,8 @@ describe('parseDesktopCompanionStatus capability normalization', () => {
       autoUpdate: true,
       alwaysOnTop: true,
       gameDisplay: true,
-      careerSlot: true
+      careerSlot: true,
+      overlayTransparency: false
     });
 
     const partialCapsStatus = parseDesktopCompanionStatus({
@@ -2690,8 +2692,12 @@ describe('parseDesktopCompanionStatus capability normalization', () => {
         local_automation: true,
         always_on_top: 'false',
         game_display: null,
-        career_slot: 0
-      }
+        career_slot: 0,
+        overlay_transparency: true
+      },
+      window_layout: 'game_overlay',
+      overlay_active: true,
+      overlay_click_through_locked: true
     });
     expect(partialCapsStatus?.capabilities).toEqual({
       localAutomation: true,
@@ -2701,8 +2707,12 @@ describe('parseDesktopCompanionStatus capability normalization', () => {
       autoUpdate: true,
       alwaysOnTop: true,
       gameDisplay: true,
-      careerSlot: true
+      careerSlot: true,
+      overlayTransparency: true
     });
+    expect(partialCapsStatus?.windowLayout).toBe('game-overlay');
+    expect(partialCapsStatus?.overlayActive).toBe(true);
+    expect(partialCapsStatus?.overlayClickThroughLocked).toBe(true);
   });
 
   it('parses optional upload_health and keeps uploadHealth null for older companions', async () => {

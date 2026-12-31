@@ -12,6 +12,11 @@
   container: sidebar / inline-size;
 }
 
+.sidebar.right {
+  border-right: 0;
+  border-left: 1px solid var(--border-secondary);
+}
+
 .actions {
   display: flex;
   flex: none;

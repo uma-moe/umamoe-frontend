@@ -67,6 +67,34 @@ describe('computeCompanionStageGeometry', () => {
     expect(stageWidth * scale).toBeLessThanOrEqual(input.availWidth);
     expect(stageWidth).toBeLessThanOrEqual(COMPANION_MAX_STAGE_WIDTH);
   });
+
+  it('applies userScale from 0 to 200% and preserves full window width when shrunk', () => {
+    const base = computeCompanionStageGeometry({
+      availWidth: 2560,
+      availHeight: 1400,
+      layout: 'wide',
+      naturalHeight: 900
+    });
+    const shrunk = computeCompanionStageGeometry({
+      availWidth: 2560,
+      availHeight: 1400,
+      layout: 'wide',
+      naturalHeight: 900,
+      userScale: 0.6
+    });
+    const enlarged = computeCompanionStageGeometry({
+      availWidth: 2560,
+      availHeight: 1400,
+      layout: 'wide',
+      naturalHeight: 900,
+      userScale: 1.5
+    });
+
+    expect(shrunk.scale).toBeCloseTo(base.scale * 0.6, 2);
+    expect(shrunk.stageWidth * shrunk.scale).toBeGreaterThan(2500);
+    expect(enlarged.scale).toBeCloseTo(base.scale * 1.5, 2);
+    expect(enlarged.stageWidth * enlarged.scale).toBeLessThanOrEqual(2560);
+  });
 });
 
 describe('createStageHeightStabilizer', () => {

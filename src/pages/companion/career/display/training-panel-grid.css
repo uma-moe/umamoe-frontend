@@ -5,6 +5,17 @@
   min-width: 0;
 }
 
+.panel-grid.editing,
+.panel-grid.editing * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.panel-grid.editing [data-training-block] > :not(.panel-handle):not(.resize):not(.block-tag) {
+  pointer-events: none;
+}
+
 .guides,
 .deselect {
   position: absolute;
@@ -65,14 +76,14 @@
 
 .panel-handle {
   position: absolute;
-  z-index: 1;
+  z-index: 50;
   inset: 0;
   width: 100%;
   border: 0;
   border-radius: var(--block-radius, 0);
   background: transparent;
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: none;
   user-select: none;
 }
 
@@ -101,7 +112,7 @@
 /* Editing controls keep their size when the HUD is drawn smaller beside the sidebar. */
 .block-tag {
   position: absolute;
-  z-index: 4;
+  z-index: 52;
   bottom: 100%;
   left: 0;
   zoom: var(--edit-control-zoom, 1);
@@ -178,7 +189,7 @@
 
 .resize {
   position: absolute;
-  z-index: 2;
+  z-index: 51;
   padding: 0;
   border: 0;
   background: transparent;

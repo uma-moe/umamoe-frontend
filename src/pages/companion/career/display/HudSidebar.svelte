@@ -10,11 +10,13 @@
     tab: EditorTab;
     /** The selected block, whose settings take the place of the tabs. */
     block: TrainingBlock | undefined;
+    side?: 'left' | 'right';
     canUndo: boolean;
     canRedo: boolean;
     ontab: (tab: string) => void;
     onundo: () => void;
     onredo: () => void;
+    onflipside?: () => void;
     onpreview: () => void;
     oncancel: () => void;
     ondone: () => void;
@@ -24,11 +26,13 @@
   let {
     tab,
     block,
+    side = 'left',
     canUndo,
     canRedo,
     ontab,
     onundo,
     onredo,
+    onflipside,
     onpreview,
     oncancel,
     ondone,
@@ -47,6 +51,7 @@
 
 <section
   class="sidebar"
+  class:right={side === 'right'}
   aria-label="HUD editor"
 >
   <div class="actions">
@@ -68,11 +73,20 @@
         onclick={onredo}
       />
     </span>
+    {#if onflipside}
+      <IconButton
+        icon="swap"
+        size="sm"
+        label={side === 'left' ? 'Move editor to right' : 'Move editor to left'}
+        title={side === 'left' ? 'Move editor to right' : 'Move editor to left'}
+        onclick={onflipside}
+      />
+    {/if}
     <IconButton
       icon="eye"
       size="sm"
       label="Preview"
-      title="See the HUD at full size"
+      title="Hide editor while previewing"
       onclick={onpreview}
     />
     <span class="save">

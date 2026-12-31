@@ -52,11 +52,21 @@
 }
 
 .companion-editor {
-  flex: none;
+  position: absolute;
+  z-index: 40;
+  top: 0;
+  bottom: 0;
+  left: 0;
   box-sizing: border-box;
-  width: clamp(224px, 27%, 320px);
+  width: clamp(240px, 27%, 320px);
+  max-width: calc(100% - 24px);
   min-height: 0;
-  padding-top: 4px;
+  box-shadow: var(--shadow-dropdown);
+}
+
+.companion-editor.right {
+  left: auto;
+  right: 0;
 }
 
 .preview-bar {
