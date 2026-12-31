@@ -115,6 +115,32 @@ describe('parseUploadHealth', () => {
     });
   });
 
+  it('parses optional hook_conflict payloads when valid', () => {
+    const withModule = parseUploadHealth({
+      ...makeHealth(),
+      hook_conflict: { reason: 'response_tap_starved', module: 'other_net_mod.dll' }
+    });
+    expect(withModule?.hook_conflict).toEqual({
+      reason: 'response_tap_starved',
+      module: 'other_net_mod.dll'
+    });
+
+    const withoutModule = parseUploadHealth({
+      ...makeHealth(),
+      hook_conflict: { reason: 'response_tap_starved', module: null }
+    });
+    expect(withoutModule?.hook_conflict).toEqual({
+      reason: 'response_tap_starved',
+      module: null
+    });
+
+    const malformed = parseUploadHealth({
+      ...makeHealth(),
+      hook_conflict: { reason: '   ', module: 'ignored.dll' }
+    });
+    expect(malformed?.hook_conflict).toBeUndefined();
+  });
+
   it('returns null for absent or invalid payloads', () => {
     expect(parseUploadHealth(undefined)).toBeNull();
     expect(parseUploadHealth(null)).toBeNull();
@@ -228,6 +254,30 @@ describe('summarizeUploadHealth', () => {
     expect(dropped?.title).toBe('Some game data was dropped');
     expect(dropped?.details[0]).toBe('2 items were dropped before the server check finished.');
     expect(dropped?.canDismiss).toBe(true);
+
+    const conflictWithModule = summarizeUploadHealth(
+      makeHealth({
+        hook_conflict: { reason: 'response_tap_starved', module: 'other_net_mod.dll' }
+      })
+    );
+    expect(conflictWithModule).toEqual({
+      title: 'Another plugin (other_net_mod.dll) is blocking game data',
+      details: [
+        'Game requests are active, but other_net_mod.dll intercepted responses before Umapyon could read them.'
+      ],
+      items: [],
+      overflowCount: 0,
+      canRetry: false,
+      canDismiss: false
+    });
+
+    const conflictUnknown = summarizeUploadHealth(
+      makeHealth({
+        hook_conflict: { reason: 'response_tap_starved', module: null }
+      })
+    );
+    expect(conflictUnknown?.title).toBe('Another plugin is blocking game data');
+    expect(conflictUnknown?.details[0]).toContain('another plugin intercepted responses');
   });
 
   it('summarizes waiting problems including not_linked and caps displayed rows at 5', () => {

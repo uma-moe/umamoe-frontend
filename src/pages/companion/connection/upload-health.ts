@@ -17,6 +17,11 @@ export interface UploadProblem {
   retryable: boolean;
 }
 
+export interface UploadHookConflict {
+  reason: string;
+  module: string | null;
+}
+
 export interface UploadHealth {
   connection: UploadHealthConnection;
   server_check: UploadHealthServerCheck;
@@ -31,6 +36,7 @@ export interface UploadHealth {
   dropped_unconfirmed: number;
   last_sent_kind: string | null;
   last_sent_at: string | null;
+  hook_conflict?: UploadHookConflict | null;
   problems: UploadProblem[];
 }
 
@@ -150,6 +156,18 @@ function parseUploadProblem(value: unknown): UploadProblem | null {
   };
 }
 
+function parseHookConflict(value: unknown): UploadHookConflict | null {
+  if (!isRecord(value)) return null;
+
+  const reason = asOptionalText(value.reason);
+  if (!reason) return null;
+
+  return {
+    reason,
+    module: asOptionalText(value.module)
+  };
+}
+
 export function parseUploadHealth(value: unknown): UploadHealth | null {
   if (!isRecord(value)) return null;
 
@@ -162,6 +180,7 @@ export function parseUploadHealth(value: unknown): UploadHealth | null {
         .map(parseUploadProblem)
         .filter((entry): entry is UploadProblem => entry !== null)
     : [];
+  const hookConflict = parseHookConflict(value.hook_conflict);
 
   return {
     connection,
@@ -177,6 +196,7 @@ export function parseUploadHealth(value: unknown): UploadHealth | null {
     dropped_unconfirmed: asNonNegativeInt(value.dropped_unconfirmed),
     last_sent_kind: asOptionalText(value.last_sent_kind),
     last_sent_at: asOptionalText(value.last_sent_at),
+    ...(hookConflict ? { hook_conflict: hookConflict } : {}),
     problems
   };
 }
@@ -231,6 +251,18 @@ export function summarizeUploadHealth(health: UploadHealth | null): UploadHealth
     headlineIssues.push({
       title: 'Uploads paused for a custom server',
       detail: 'The game is not on an official server, so Umapyon is not uploading.'
+    });
+  }
+
+  if (health.hook_conflict) {
+    const blocker = health.hook_conflict.module;
+    headlineIssues.push({
+      title: blocker
+        ? `Another plugin (${blocker}) is blocking game data`
+        : 'Another plugin is blocking game data',
+      detail: blocker
+        ? `Game requests are active, but ${blocker} intercepted responses before Umapyon could read them.`
+        : 'Game requests are active, but another plugin intercepted responses before Umapyon could read them.'
     });
   }
 

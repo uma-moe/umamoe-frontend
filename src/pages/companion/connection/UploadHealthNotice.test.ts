@@ -127,4 +127,23 @@ describe('UploadHealthNotice', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('Could not reach Umapyon');
   });
+
+  it('shows the blocking plugin name when a hook conflict is reported', () => {
+    render(UploadHealthNotice, {
+      props: {
+        health: makeHealth({
+          hook_conflict: { reason: 'response_tap_starved', module: 'other_net_mod.dll' }
+        })
+      }
+    });
+
+    expect(screen.getByText('Another plugin (other_net_mod.dll) is blocking game data')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Game requests are active, but other_net_mod.dll intercepted responses before Umapyon could read them.'
+      )
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  });
 });
