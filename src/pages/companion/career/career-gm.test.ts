@@ -507,6 +507,23 @@ describe('Grand Masters decision engine', () => {
     expect(evalRes.verdictTag).toBe('Blue +50 SP');
   });
 
+  it('uses the Rec shard for the rest hint during Summer Camp', () => {
+    const strategy = planGrandMastersStrategy({
+      turn: 38,
+      energy: 55,
+      maxEnergy: 100,
+      mood: 5,
+      goddessLevels: { red: 1, blue: 1, yellow: 1 },
+      fragments: makeSlots(['blue']),
+      readyToAbsorb: false,
+      activeGoddessColor: 'blue',
+      raceBonusPct: 40,
+      actionShards: [{ label: 'Rec', color: 'blue', doubled: true }]
+    });
+
+    expect(strategy.actionHints.rest?.badge).toBe('x2 Target');
+  });
+
   it('scores both accepted shards and progress toward the target before rounding', () => {
     const column = makeFacility({ gmShardColor: 'blue', gmShardDoubled: true, failRate: 17 });
     const result = evaluateOpeningOffer({ column });

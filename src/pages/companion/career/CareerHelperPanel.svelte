@@ -196,6 +196,7 @@
     type SetupStepId,
     type SetupUmaRecord
   } from './setup/setup-library';
+  import { isSummerTurn } from './career-gm';
   import { describeTurnAction } from './turn-action/turn-action';
   import {
     INITIAL_CAREER_FINAL_BUY_STATE,
@@ -2796,6 +2797,7 @@
           energy={career.energy}
           maxEnergy={career.maxEnergy}
           mood={career.mood}
+          isSummerCamp={isSummerTurn(career.turn)}
           consecutiveRaces={career.consecutiveRaces}
           hasNegativeCondition={career.hasNegativeCondition}
           deckBonuses={career.deckBonuses}

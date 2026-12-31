@@ -56,6 +56,7 @@
     energy?: number | null;
     maxEnergy?: number | null;
     mood?: number | null;
+    isSummerCamp?: boolean;
     consecutiveRaces?: number;
     hasNegativeCondition?: boolean;
     deckBonuses?: CareerDeckBonuses | null;
@@ -73,6 +74,9 @@
     withoutOffers?: ReadonlySet<string>;
   }
 
+  const CAMP_REST_HEALS =
+    'Practice Poor, Slacker, Slow Metabolism, Migraine, Skin Outbreak, and Night Owl';
+
   let {
     columns,
     rows = DEFAULT_FACILITY_ROW_PREFS,
@@ -88,6 +92,7 @@
     energy = null,
     maxEnergy = null,
     mood = null,
+    isSummerCamp = false,
     consecutiveRaces = 0,
     hasNegativeCondition = false,
     bestRaceToday = null,
@@ -151,9 +156,7 @@
     const restTooltip = [
       suggestsRest ? `Suggested: ${suggestedReason}` : null,
       `Rest: Sleep-Deprived +30 E (Night Owl risk), Normal +50 E, Well-Rested +70 E${headroomNote}`,
-      restShard
-        ? `Grants ${goddessName(restShard.color)}${restShard.doubled ? ' x2' : ''} fragment`
-        : null,
+      restShard ? describeShardGrant(restShard) : null,
       restHint?.note ?? null
     ]
       .filter(Boolean)
@@ -167,9 +170,7 @@
         ? 'Recreation: Mood already Great, Shrine +40 E or Karaoke +20 E'
         : 'Recreation: Mood +1 or +2, Shrine +40 E or Karaoke +20 E',
       hasNegativeCondition ? 'Infirmary cures negative condition (+20 E)' : null,
-      recShard
-        ? `Grants ${goddessName(recShard.color)}${recShard.doubled ? ' x2' : ''} fragment`
-        : null,
+      recShard ? describeShardGrant(recShard) : null,
       recHint?.note ?? null
     ]
       .filter(Boolean)
@@ -187,13 +188,55 @@
       consecutiveRaces >= 2
         ? `Warning: ${consecutiveRaces} consecutive races (fatigue risk)`
         : null,
-      raceShard
-        ? `Grants ${goddessName(raceShard.color)}${raceShard.doubled ? ' x2' : ''} fragment`
-        : null,
+      raceShard ? describeShardGrant(raceShard) : null,
       raceHint?.note ?? null
     ]
       .filter(Boolean)
       .join('. ');
+
+    const raceAction = {
+      key: 'race' as const,
+      label: 'Race',
+      outcome: raceOutcome,
+      tooltip: raceTooltip,
+      shard: raceShard,
+      clickable: Boolean(onopenraces),
+      isGoal: goalRaceToday !== null,
+      // The Goal tag already marks a goal race as the pick.
+      isBest: suggestsRace && !goalRaceToday,
+      badge: goalRaceToday ? 'Goal' : (raceHint?.badge ?? null),
+      badgeTone: goalRaceToday ? 'success' : (raceHint?.tone ?? 'success')
+    };
+
+    if (isSummerCamp) {
+      const suggestsRestAndRec = suggestedAction?.kind === 'restAndRec';
+      const restAndRecHint = restHint ?? recHint;
+      const restAndRecTooltip = [
+        suggestsRestAndRec ? `Suggested: ${suggestedReason}` : null,
+        `Rest & Rec: +40 E and Mood +1${headroomNote}`,
+        `Can heal ${CAMP_REST_HEALS}`,
+        recShard ? describeShardGrant(recShard) : null,
+        restAndRecHint?.note ?? null
+      ]
+        .filter(Boolean)
+        .join('. ');
+
+      return [
+        {
+          key: 'restAndRec' as const,
+          label: 'Rest & Rec',
+          outcome: isMaxMood ? 'Max mood, +40 E' : 'Mood +1, +40 E',
+          tooltip: restAndRecTooltip,
+          shard: recShard,
+          clickable: false,
+          isGoal: false,
+          isBest: suggestsRestAndRec,
+          badge: restAndRecHint?.badge ?? null,
+          badgeTone: restAndRecHint?.tone ?? 'accent'
+        },
+        raceAction
+      ];
+    }
 
     return [
       {
@@ -220,21 +263,13 @@
         badge: recHint?.badge ?? null,
         badgeTone: recHint?.tone ?? 'accent'
       },
-      {
-        key: 'race' as const,
-        label: 'Race',
-        outcome: raceOutcome,
-        tooltip: raceTooltip,
-        shard: raceShard,
-        clickable: Boolean(onopenraces),
-        isGoal: goalRaceToday !== null,
-        // The Goal tag already marks a goal race as the pick.
-        isBest: suggestsRace && !goalRaceToday,
-        badge: goalRaceToday ? 'Goal' : (raceHint?.badge ?? null),
-        badgeTone: goalRaceToday ? 'success' : (raceHint?.tone ?? 'success')
-      }
+      raceAction
     ];
   });
+
+  function describeShardGrant(shard: GrandMastersActionShard): string {
+    return `Grants ${goddessName(shard.color)}${shard.doubled ? ' x2' : ''} fragment`;
+  }
 
   function findActionShard(key: 'rest' | 'rec' | 'race'): GrandMastersActionShard | null {
     if (!rows.rainbows) return null;
@@ -939,7 +974,7 @@
         {#if rows.raceCallout}
           {@render raceShortcut()}
         {/if}
-        {#if hasNegativeCondition}
+        {#if hasNegativeCondition && !isSummerCamp}
           <span
             class="training-debuff-tag"
             title="Active negative condition: Infirmary cures it and restores +20 energy"

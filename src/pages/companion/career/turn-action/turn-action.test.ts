@@ -61,7 +61,7 @@ const calmTurn: Parameters<typeof recommendTurnAction>[0] = {
   consecutiveRaces: 0,
   mood: 5,
   turnsLeft: 40,
-  canDate: true,
+  isSummerCamp: false,
   dateOptions: []
 };
 
@@ -152,6 +152,24 @@ describe('recommendTurnAction', () => {
     const action = recommendTurnAction({ ...calmTurn, bestTraining: null, mood: 3 });
 
     expect(action).toBeNull();
+  });
+});
+
+describe('recommendTurnAction during Summer Camp', () => {
+  it('suggests the merged action instead of rest when training is risky', () => {
+    const action = recommendTurnAction({
+      ...calmTurn,
+      isSummerCamp: true,
+      bestTraining: { ...speedTraining, failRate: 25 }
+    });
+
+    expect(action).toEqual({ kind: 'restAndRec', reason: 'energy', failRate: 25 });
+  });
+
+  it('suggests the merged action instead of rec below Great mood', () => {
+    const action = recommendTurnAction({ ...calmTurn, isSummerCamp: true, mood: 4 });
+
+    expect(action).toEqual({ kind: 'restAndRec', reason: 'mood' });
   });
 });
 
@@ -247,7 +265,7 @@ describe('recommendTurnAction with dates', () => {
       ...calmTurn,
       mood,
       turnsLeft,
-      canDate: false,
+      isSummerCamp: true,
       dateOptions: [makeDate({ datesLeft: 3 })]
     });
 

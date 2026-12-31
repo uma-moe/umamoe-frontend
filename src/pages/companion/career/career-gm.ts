@@ -952,7 +952,9 @@ export function planGrandMastersStrategy(params: {
     });
   }
 
-  const restShard = actionShards.find((s) => s.label === 'Rest');
+  const isSummerCamp = isSummerTurn(turn);
+  // Summer Camp merges Rest into Recreation, and the game sends the shard as Recreation.
+  const restShard = actionShards.find((s) => s.label === (isSummerCamp ? 'Rec' : 'Rest'));
   const recShard = actionShards.find((s) => s.label === 'Rec');
   const raceShard = actionShards.find((s) => s.label === 'Race');
   const energyPct = maxEnergy > 0 ? Math.round((energy / maxEnergy) * 100) : 100;
@@ -984,7 +986,7 @@ export function planGrandMastersStrategy(params: {
   }
 
   if (hasAncestors) {
-    if (isSummerTurn(turn)) {
+    if (isSummerCamp) {
       actionHints.rec = {
         badge: 'No dates',
         note: 'Ancestors dates are unavailable during Summer Camp',
@@ -1006,7 +1008,7 @@ export function planGrandMastersStrategy(params: {
   } else if (!readyToAbsorb && recShard?.doubled && mood < 5 && slotEval.remainingSlots >= 2) {
     actionHints.rec = {
       badge: 'x2 Shard',
-      note: `Rec gives Mood +1/+2 and x2 ${GM_GODDESS_NAME[recShard.color]} shards`,
+      note: `Rec gives Mood ${isSummerCamp ? '+1' : '+1/+2'} and x2 ${GM_GODDESS_NAME[recShard.color]} shards`,
       tone: recShard.color === targetColor ? 'success' : 'accent'
     };
   }

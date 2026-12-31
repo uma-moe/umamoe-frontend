@@ -111,6 +111,30 @@ it('hides the trainings only on goal race turns when the player asks for it', ()
   expect(metrics()).toHaveLength(8);
 });
 
+it('merges Rest and Rec into one action with its shard during Summer Camp', () => {
+  const blueShard = {
+    label: 'Rec',
+    color: 'blue',
+    spiritId: 14,
+    image: '',
+    doubled: true
+  } as const;
+  const actions = () =>
+    screen.getByRole('contentinfo', { name: 'Rest, Recreation, and Race actions' });
+
+  renderTrainings({ isSummerCamp: true, mood: 4, gmActionShards: [blueShard] });
+  expect(screen.queryByText('Rest')).toBeNull();
+  expect(screen.queryByText('Rec')).toBeNull();
+  expect(actions().textContent).toMatch(/Rest & Rec\s*x2\s*Mood \+1, \+40 E/);
+  expect(screen.getByTitle(/Mood \+1.*Night Owl.*x2 fragment/)).toBeTruthy();
+
+  cleanup();
+  renderTrainings();
+  expect(screen.getByText('Rest')).toBeTruthy();
+  expect(screen.getByText('Rec')).toBeTruthy();
+  expect(screen.queryByText('Rest & Rec')).toBeNull();
+});
+
 it('saves the choice to hide the trainings, which is off by default', () => {
   const saved = readTrainingDisplay({ rows: { hideOnGoalTurns: true } });
 
