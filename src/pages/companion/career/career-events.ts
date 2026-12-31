@@ -32,6 +32,7 @@ import {
   type SpPlannerSort,
   type SpPlannerStrategy
 } from './career-planner';
+import type { CareerTarget, SkillTargetRole } from './career-target';
 import {
   decodeChoiceRewardGain,
   type DecodedRewardItem,
@@ -40,6 +41,40 @@ import {
 
 const BAD_CONDITION_IDS = new Set([1, 2, 3, 4, 5, 6, 12, 19, 20]);
 const GOOD_CONDITION_IDS = new Set([7, 8, 9, 10, 11, 13]);
+
+const TARGET_ROLE_VALUE: Record<NonNullable<SkillTargetRole>, number> = {
+  core: 1.75,
+  good: 1.3,
+  skip: 0,
+  'off-target': 0
+};
+
+function skillOfferTone({
+  isWanted,
+  match,
+  rarity
+}: {
+  isWanted: boolean;
+  match: EventSkillSlotInsight['aptitudeMatch'];
+  rarity: EventSkillSlotInsight['rarity'];
+}): EventSkillSlotInsight['slotTone'] {
+  if (!isWanted) return 'muted';
+  if (match === 'mismatch') return 'warning';
+
+  return rarity === 'gold' || rarity === 'evolved' ? 'success' : 'info';
+}
+
+/** The event card already names the Core, Good and Skip lists, so this only adds what it does not show. */
+function skillFitLabel(
+  role: SkillTargetRole,
+  match: EventSkillSlotInsight['aptitudeMatch']
+): string {
+  if (role === 'off-target') return ', Off target';
+  if (role === 'skip') return '';
+  if (match === 'match') return ', Fit';
+
+  return match === 'mismatch' ? ', Off-apt' : '';
+}
 
 export interface EventSkillSlotInsight {
   skillId: number;
@@ -415,6 +450,7 @@ function analyzeBranch(params: {
   chainStepLabel?: string | null;
   choiceCount?: number;
   gmStrategy?: GmStrategyPlan | null;
+  target?: CareerTarget | null;
 }): AnalyzedEventBranch {
   const { career, catalog } = params;
   const activeCondIds = new Set(career.conditions.map((c) => c.id));
@@ -748,6 +784,10 @@ function analyzeBranch(params: {
     const ratingPoints = Math.round(baseRating * multiplier);
     const ptsPerSp = newCost > 0 ? Math.round((ratingPoints / newCost) * 100) / 100 : 0;
 
+    const role = params.target?.roleOf(sg.skillId, info) ?? null;
+    const roleValue = role ? TARGET_ROLE_VALUE[role] : 1;
+    const isWanted = roleValue > 0;
+
     let slotTag: string;
     let slotTone: EventSkillSlotInsight['slotTone'];
 
@@ -757,46 +797,47 @@ function analyzeBranch(params: {
     } else if (sg.directGain) {
       hintMap.delete(sg.skillId);
       learnedSet.add(sg.skillId);
-      directSkillRatingGain += Math.max(0, ratingPoints);
-      utilityScore += Math.max(10, ratingPoints * 0.16);
+      if (isWanted) directSkillRatingGain += Math.max(0, ratingPoints);
+      utilityScore += Math.max(10, ratingPoints * 0.16) * roleValue;
       slotTag = ratingPoints > 0 ? `Free +${ratingPoints} Eval` : 'Learned';
-      slotTone = 'success';
+      if (role === 'off-target') slotTag += ', Off target';
+      slotTone = isWanted ? 'success' : 'muted';
       skillHintUpgrades.push({ skillId: sg.skillId, hintLevel: nextHintLevel, directGain: true });
     } else if (currentHintLevel >= 5) {
       slotTag = 'Hint Lv.5 Max';
       slotTone = 'muted';
     } else if (currentHintLevel > 0) {
-      hintsChanged = true;
-      spSavedTotal += spSaved;
-      hintMap.set(sg.skillId, {
-        ...existingHint!,
-        hintLevel: nextHintLevel
-      });
-      slotTag = `Hint Lv.${currentHintLevel} -> Lv.${nextHintLevel} (-${spSaved} SP)`;
-      slotTone = match === 'mismatch' ? 'warning' : 'success';
-      utilityScore += spSaved * 0.45 + (match === 'match' ? 8 : 3);
+      if (isWanted) {
+        hintsChanged = true;
+        spSavedTotal += spSaved;
+        hintMap.set(sg.skillId, {
+          ...existingHint!,
+          hintLevel: nextHintLevel
+        });
+      }
+      const targetLabel = role === 'off-target' ? ', Off target' : '';
+      slotTag = `Hint Lv.${currentHintLevel} -> Lv.${nextHintLevel} (-${spSaved} SP${targetLabel})`;
+      slotTone =
+        isWanted && match !== 'mismatch' ? 'success' : skillOfferTone({ isWanted, match, rarity });
+      utilityScore += (spSaved * 0.45 + (match === 'match' ? 8 : 3)) * roleValue;
       skillHintUpgrades.push({ skillId: sg.skillId, hintLevel: nextHintLevel, directGain: false });
     } else {
-      hintsChanged = true;
-      hintMap.set(sg.skillId, {
-        skillId: sg.skillId,
-        name,
-        icon: skillIcon(info?.icon),
-        hintLevel: nextHintLevel,
-        rarity,
-        skillData: info
-      });
-      const fitLabel = match === 'match' ? ', Fit' : match === 'mismatch' ? ', Off-apt' : '';
-      slotTag = `New Hint Lv.${nextHintLevel} (${newCost} SP${fitLabel})`;
-      slotTone =
-        match === 'mismatch'
-          ? 'warning'
-          : rarity === 'gold' || rarity === 'evolved'
-            ? 'success'
-            : 'info';
+      if (isWanted) {
+        hintsChanged = true;
+        hintMap.set(sg.skillId, {
+          skillId: sg.skillId,
+          name,
+          icon: skillIcon(info?.icon),
+          hintLevel: nextHintLevel,
+          rarity,
+          skillData: info
+        });
+      }
+      slotTag = `New Hint Lv.${nextHintLevel} (${newCost} SP${skillFitLabel(role, match)})`;
+      slotTone = skillOfferTone({ isWanted, match, rarity });
       const goldMult = rarity === 'gold' || rarity === 'evolved' ? 1.55 : 1.0;
       const fitMult = match === 'match' ? 1.25 : match === 'mismatch' ? 0.35 : 0.85;
-      utilityScore += Math.max(4, ptsPerSp * 8.5 * goldMult * fitMult);
+      utilityScore += Math.max(4, ptsPerSp * 8.5 * goldMult * fitMult) * roleValue;
       skillHintUpgrades.push({ skillId: sg.skillId, hintLevel: nextHintLevel, directGain: false });
     }
 
@@ -840,23 +881,21 @@ function analyzeBranch(params: {
     const ratingPoints = Math.round(baseRating * multiplier);
     const ptsPerSp = newCost > 0 ? Math.round((ratingPoints / newCost) * 100) / 100 : 0;
 
+    const role = params.target?.roleOf(fg.skillId, info) ?? null;
+    const roleValue = role ? TARGET_ROLE_VALUE[role] : 1;
+    const isWanted = roleValue > 0;
+
     let slotTag: string;
     let slotTone: EventSkillSlotInsight['slotTone'];
     if (alreadyOwned) {
       slotTag = 'Owned';
       slotTone = 'muted';
     } else {
-      const fitLabel = match === 'match' ? ', Fit' : match === 'mismatch' ? ', Off-apt' : '';
-      slotTag = `Chain #${fg.chainStep} (${newCost} SP${fitLabel})`;
-      slotTone =
-        match === 'mismatch'
-          ? 'warning'
-          : rarity === 'gold' || rarity === 'evolved'
-            ? 'success'
-            : 'info';
+      slotTag = `Chain #${fg.chainStep} (${newCost} SP${skillFitLabel(role, match)})`;
+      slotTone = skillOfferTone({ isWanted, match, rarity });
       const goldMult = rarity === 'gold' || rarity === 'evolved' ? 1.5 : 0.9;
       const fitMult = match === 'match' ? 1.15 : match === 'mismatch' ? 0.3 : 0.8;
-      utilityScore += Math.max(3, ptsPerSp * 6.5 * goldMult * fitMult);
+      utilityScore += Math.max(3, ptsPerSp * 6.5 * goldMult * fitMult) * roleValue;
     }
 
     highlightedSkillIds.add(fg.skillId);
@@ -1080,6 +1119,8 @@ export function analyzeEventChoicesForCareer(params: {
   explorerPointsBySkillId?: ReadonlyMap<number, SkillPoint> | null;
   catalog: EventSlotInCatalogContext;
   chainStepLabel?: string | null;
+  /** The active setup. Leave it out to rate skills by the aptitudes of the trainee only. */
+  target?: CareerTarget | null;
 }): AnalyzedEventChoice[] {
   const gmTracker =
     params.career.scenarioTracker?.kind === 'grand_masters' ? params.career.scenarioTracker : null;
@@ -1124,7 +1165,8 @@ export function analyzeEventChoicesForCareer(params: {
         catalog: params.catalog,
         chainStepLabel: params.chainStepLabel,
         choiceCount: params.choices.length,
-        gmStrategy
+        gmStrategy,
+        target: params.target
       })
     );
 
