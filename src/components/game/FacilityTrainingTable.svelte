@@ -117,7 +117,12 @@
   let prevSelectedFacility: number | null = null;
   let prevLiveSelectedFacility: number | null = null;
 
-  const visibleMetrics = $derived(matrix.order.filter((key) => rows[key]));
+  const isGoalTurn = $derived(goalRaceToday !== null && only === undefined);
+  // The goal race is the main action, so the trainings keep only what a quick check needs.
+  const offerRows = $derived<FacilityTableRowPrefs>(
+    isGoalTurn ? { ...rows, totalGain: false, skillPoints: false, rainbows: false } : rows
+  );
+  const visibleMetrics = $derived(matrix.order.filter((key) => offerRows[key]));
   const trainingIsBestAction = $derived(
     rows.recommendation && (turnAction === null || turnAction.kind === 'train')
   );
@@ -198,6 +203,7 @@
         tooltip: restTooltip,
         shard: restShard,
         clickable: false,
+        isGoal: false,
         isBest: suggestsRest,
         badge: restHint?.badge ?? null,
         badgeTone: restHint?.tone ?? 'success'
@@ -209,6 +215,7 @@
         tooltip: recTooltip,
         shard: recShard,
         clickable: false,
+        isGoal: false,
         isBest: suggestsRec,
         badge: recHint?.badge ?? null,
         badgeTone: recHint?.tone ?? 'accent'
@@ -220,6 +227,7 @@
         tooltip: raceTooltip,
         shard: raceShard,
         clickable: Boolean(onopenraces),
+        isGoal: goalRaceToday !== null,
         // The Goal tag already marks a goal race as the pick.
         isBest: suggestsRace && !goalRaceToday,
         badge: goalRaceToday ? 'Goal' : (raceHint?.badge ?? null),
@@ -659,7 +667,7 @@
       class="training-callout-btn"
     >
       <Button
-        variant="secondary"
+        variant="primary"
         size="sm"
         title={`Goal race today, ${goalRaceToday.badge.name}. Open Schedule.`}
         onclick={() => onopenraces?.()}
@@ -728,7 +736,7 @@
     class="offer-col"
     data-part={offerPart(col.statKey)}
     class:is-best={isBestPick(col)}
-    class:is-rainbow={hud.show.rainbowMarkers && rows.rainbows && col.rainbowCount > 0}
+    class:is-rainbow={hud.show.rainbowMarkers && offerRows.rainbows && col.rainbowCount > 0}
     class:is-active={isHovered || isSelected}
     class:is-hovered={isHovered}
     class:is-live={isLive}
@@ -771,27 +779,27 @@
       <span class="ev-best-tag">Best</span>
     {/if}
 
-    {#if rows.totalGain}
+    {#if offerRows.totalGain}
       <div class="tile-total">
         Total
         <strong>{signedGain(activeTotalGain(col))}</strong>
       </div>
     {/if}
 
-    {#if rows.rainbows && hasBonus(col)}
+    {#if offerRows.rainbows && hasBonus(col)}
       <div class="tile-badges">
         {@render bonuses(col)}
       </div>
-    {:else if rows.rainbows && visibleMetrics.length === 1}
+    {:else if offerRows.rainbows && visibleMetrics.length === 1}
       <span class="tile-empty">No bonus</span>
     {/if}
 
-    {#if rows.statBreakdown || rows.skillPoints}
+    {#if rows.statBreakdown || offerRows.skillPoints}
       <div class="tile-secondary">
         {#if rows.statBreakdown}
           {@render stats(col)}
         {/if}
-        {#if rows.skillPoints}
+        {#if offerRows.skillPoints}
           {@render skillPoints(col)}
         {/if}
       </div>
@@ -875,6 +883,7 @@
           <button
             type="button"
             class="action-shard-item is-clickable"
+            class:is-goal={act.isGoal}
             title={act.tooltip}
             onclick={() => onopenraces?.()}
           >
@@ -883,6 +892,7 @@
         {:else}
           <div
             class="action-shard-item"
+            class:is-goal={act.isGoal}
             title={act.tooltip}
           >
             {@render actionContent()}
@@ -965,7 +975,9 @@
       {/if}
     </header>
 
-    {#if displayMode === 'tiles'}
+    {#if isGoalTurn && rows.hideOnGoalTurns}
+      <p class="offers-hidden">Trainings are hidden on goal race turns.</p>
+    {:else if displayMode === 'tiles'}
       <div class="offer-strip-scroll">
         <div
           class="offer-strip"

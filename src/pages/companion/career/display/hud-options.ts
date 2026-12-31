@@ -150,7 +150,8 @@ export const rows = options<keyof TrainingDisplay['rows']>({
   levels: 'Facility levels',
   raceCallout: 'Race shortcut',
   actions: 'Other actions',
-  viewSwitches: 'View switches'
+  viewSwitches: 'View switches',
+  hideOnGoalTurns: 'Hide trainings on goal race turns'
 });
 
 export const footer = options<keyof TrainingDisplay['footer']>({
