@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 const COMPANION_COMPONENTS = [
   'src/pages/companion/CompanionPage.svelte',
   'src/pages/companion/CompanionChromeHeader.svelte',
+  'src/pages/companion/CompanionMenu.svelte',
   'src/pages/companion/CompanionShellHost.svelte',
   'src/pages/companion/CompanionBridgePanel.svelte',
   'src/pages/companion/CompanionSessionsPanel.svelte',
@@ -105,26 +106,26 @@ describe('CompanionPage and static career components client compilation', () => 
 });
 
 describe('Companion R2 navigation, route, and label renames', () => {
-  it('defines Setup at /companion/setup and Settings at /companion/settings in CompanionChromeHeader', () => {
-    const headerSource = readFileSync(
-      path.resolve('src/pages/companion/CompanionChromeHeader.svelte'),
+  it('defines Setup at /companion/setup and Settings at /companion/settings in the Companion navigation', () => {
+    const navigationSource = readFileSync(
+      path.resolve('src/pages/companion/companion-navigation.ts'),
       'utf8'
     );
-    expect(headerSource).toContain(
+    expect(navigationSource).toContain(
       "export type CompanionTab = 'settings' | 'career' | 'setup' | 'races' | 'runs' | 'sync';"
     );
-    expect(headerSource).toContain(
+    expect(navigationSource).toContain(
       "{ id: 'career', label: 'Career Helper', href: '/companion/career' }"
     );
-    expect(headerSource).toContain("{ id: 'setup', label: 'Setup', href: '/companion/setup' }");
-    expect(headerSource).toContain(
+    expect(navigationSource).toContain("{ id: 'setup', label: 'Setup', href: '/companion/setup' }");
+    expect(navigationSource).toContain(
       "{ id: 'settings', label: 'Settings', href: '/companion/settings' }"
     );
-    expect(headerSource).toContain("{ id: 'races', label: 'Races', href: '/companion/races' }");
-    expect(headerSource).toContain("{ id: 'runs', label: 'Runs', href: '/companion/runs' }");
-    expect(headerSource).toContain("{ id: 'sync', label: 'Sync', href: '/companion/sync' }");
-    expect(headerSource).not.toContain("label: 'Planner'");
-    expect(headerSource).not.toContain('/companion/planner');
+    expect(navigationSource).toContain("{ id: 'races', label: 'Races', href: '/companion/races' }");
+    expect(navigationSource).toContain("{ id: 'runs', label: 'Runs', href: '/companion/runs' }");
+    expect(navigationSource).toContain("{ id: 'sync', label: 'Sync', href: '/companion/sync' }");
+    expect(navigationSource).not.toContain("label: 'Planner'");
+    expect(navigationSource).not.toContain('/companion/planner');
   });
 
   it('maps /companion/setup, /companion/planner, /companion/settings, and ?setup=1 with matching titles in CompanionPage', () => {
@@ -231,14 +232,12 @@ describe('Companion R2 navigation, route, and label renames', () => {
 });
 
 describe('Companion Document PiP and capability gating integration', () => {
-  it('gates OS-level menu items and renders Float on top control in CompanionChromeHeader', () => {
+  it('gates the docking presets and renders Float on top control in CompanionChromeHeader', () => {
     const headerSource = readFileSync(
       path.resolve('src/pages/companion/CompanionChromeHeader.svelte'),
       'utf8'
     );
     expect(headerSource).toContain('desktopStatus?.capabilities.careerSlot ?? true');
-    expect(headerSource).toContain('desktopStatus?.capabilities.gameDisplay ?? true');
-    expect(headerSource).toContain('desktopStatus?.capabilities.alwaysOnTop ?? true');
     expect(headerSource).toContain('showFloatControl');
     expect(headerSource).toContain('onFloat');
     expect(headerSource).toContain('<span class="companion-float-label">Float on top</span>');

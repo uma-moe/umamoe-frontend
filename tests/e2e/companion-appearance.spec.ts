@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { openFromCompanionMenu } from './fixtures/companion-menu';
 import { mockAdvertising, mockGameArt, mockResources } from './fixtures/api';
 import { hudEditor, selectBlock } from './fixtures/hud-editor';
 
@@ -158,22 +159,19 @@ test('matrix partner portraits share a row with room for their bond values at 13
   }
 });
 
-test('Appearance resizes HUD text, remembers weight and leaves the header accessible', async ({
+test('Appearance resizes HUD text, remembers weight and opens from the Companion menu', async ({
   page
 }) => {
   await page.goto('/companion/career?sample=1');
-  const bar = page.locator('.companion-chrome-bar');
-  const appearance = bar.getByRole('button', { name: 'Appearance' });
   const label = page.getByRole('rowheader', { name: 'Energy', exact: true });
   await expect(label).toBeVisible({ timeout: 15000 });
   const initialWidth = await textWidth(label);
-  const initialBar = await bar.boundingBox();
   const dialog = page.getByRole('dialog', { name: 'Appearance' });
   const size = dialog.getByRole('spinbutton', { name: 'Text size' });
   const bold = dialog.getByRole('radio', { name: 'Bold' });
   const done = dialog.getByRole('button', { name: 'Done' });
 
-  await appearance.click();
+  await openFromCompanionMenu(page, 'Appearance');
   await expect(dialog.getByRole('slider', { name: 'Window opacity' })).toBeDisabled();
   await size.fill('99');
   await size.blur();
@@ -183,12 +181,11 @@ test('Appearance resizes HUD text, remembers weight and leaves the header access
 
   await expect.poll(() => textWidth(label)).toBeGreaterThan(initialWidth * 1.1);
   await expect(page.locator('[data-companion-stage]')).toHaveCSS('font-weight', '700');
-  expect(await bar.boundingBox()).toEqual(initialBar);
   await page.reload();
   await expect(label).toBeVisible({ timeout: 15_000 });
   await expect.poll(() => textWidth(label)).toBeGreaterThan(initialWidth * 1.1);
 
-  await page.getByRole('tab', { name: 'Settings' }).click();
+  await openFromCompanionMenu(page, 'Settings');
   await page.getByRole('main').getByRole('button', { name: 'Appearance', exact: true }).click();
   await expect(bold).toBeChecked();
   await expect(size).toHaveValue('20');

@@ -3,6 +3,7 @@
   import Icon from '@/components/Icon.svelte';
   import Button from '@/components/controls/Button.svelte';
   import { blockLabel, isStatBlock, type BuiltInBlock } from './training-layout';
+  import { getHudCanvas } from './hud-canvas.svelte';
   import { isHudPart, partDefinition } from './hud-parts';
   import { fitTrainingPanel, PANEL_SIZES } from './training-panel-fit';
   import type { CardPreferences } from './training-display';
@@ -20,6 +21,7 @@
   let { block, summary, card, editing, headerWithoutStats, onedit, children }: Props = $props();
 
   const id = $props.id();
+  const canvas = getHudCanvas();
   let viewport: HTMLDivElement;
   let width = $state(0);
   let height = $state(0);
@@ -97,6 +99,7 @@
           variant="ghost"
           onclick={onedit}
         />
+        {@render canvas.pageMenu?.()}
       {/if}
     </div>
   {/if}

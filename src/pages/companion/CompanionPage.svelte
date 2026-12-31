@@ -66,7 +66,9 @@
   import { UmapyonConnection } from './connection/umapyon-connection.svelte';
   import UmapyonNotice from './connection/UmapyonNotice.svelte';
   import CompanionBridgePanel from './CompanionBridgePanel.svelte';
-  import CompanionChromeHeader, { type CompanionTab } from './CompanionChromeHeader.svelte';
+  import CompanionChromeHeader from './CompanionChromeHeader.svelte';
+  import CompanionMenu from './CompanionMenu.svelte';
+  import type { CompanionTab } from './companion-navigation';
   import CompanionRacesPanel from './races/CompanionRacesPanel.svelte';
   import CompanionRunsPanel from './CompanionRunsPanel.svelte';
   import CompanionSyncPanel from './CompanionSyncPanel.svelte';
@@ -148,6 +150,7 @@
 
   const layoutHistory = new LayoutHistory();
   const canvas = new HudCanvas();
+  canvas.pageMenu = companionMenu;
   setHudCanvas(canvas);
   const session = new CompanionBridgeSession();
   const umapyon = new UmapyonConnection(session);
@@ -337,6 +340,9 @@
       layout: stageLayout,
       naturalHeight: fillsWindow ? undefined : (layoutFitHeight ?? stageNaturalHeight) + 2
     })
+  );
+  const isPlayingTurn = $derived(
+    activeTab === 'career' && careerCockpitActive && careerEndView === null
   );
   const recordsTab = $derived(activeTab === 'runs' || activeTab === 'sync');
   const stageWidth = $derived(stageGeometry.stageWidth);
@@ -780,6 +786,21 @@
   }
 </script>
 
+{#snippet companionMenu()}
+  <CompanionMenu
+    {activeTab}
+    connectionState={session.connectionState}
+    desktopStatus={session.desktopStatus}
+    {verifiedAccounts}
+    bind:selectedAccountId
+    {canFloat}
+    onSelectTab={selectTab}
+    onAppearance={() => (appearanceOpen = true)}
+    onWindowAction={(action) => session.sendWindowAction(action)}
+    onFloat={() => void handleOpenPip()}
+  />
+{/snippet}
+
 <svelte:window
   onresize={measureViewport}
   onkeydown={handleEditorKeys}
@@ -817,23 +838,32 @@
         </div>
       </main>
     {:else}
-      <CompanionChromeHeader
-        {activeTab}
-        {hasLiveCareer}
-        {liveTurnNumber}
-        connectionState={session.connectionState}
-        desktopStatus={session.desktopStatus}
-        {verifiedAccounts}
-        bind:selectedAccountId
-        headingId="companion-page-title"
-        isPrimaryHeading
-        compact={stageLayout === 'tall'}
-        showFloatControl={canFloat}
-        onSelectTab={selectTab}
-        onAppearance={() => (appearanceOpen = true)}
-        onWindowAction={(action: DesktopWindowAction) => session.sendWindowAction(action)}
-        onFloat={() => void handleOpenPip()}
-      />
+      {#if isPlayingTurn}
+        <h1
+          id="companion-page-title"
+          class="sr-only"
+        >
+          Companion
+        </h1>
+      {:else}
+        <CompanionChromeHeader
+          {activeTab}
+          {hasLiveCareer}
+          {liveTurnNumber}
+          connectionState={session.connectionState}
+          desktopStatus={session.desktopStatus}
+          {verifiedAccounts}
+          bind:selectedAccountId
+          headingId="companion-page-title"
+          isPrimaryHeading
+          compact={stageLayout === 'tall'}
+          showFloatControl={canFloat}
+          onSelectTab={selectTab}
+          onAppearance={() => (appearanceOpen = true)}
+          onWindowAction={(action: DesktopWindowAction) => session.sendWindowAction(action)}
+          onFloat={() => void handleOpenPip()}
+        />
+      {/if}
       <div
         class="companion-body"
         bind:clientWidth={bodyWidth}
