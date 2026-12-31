@@ -52,7 +52,8 @@ export const DEFAULT_FACILITY_ROW_PREFS = {
   levels: true,
   raceCallout: true,
   actions: true,
-  viewSwitches: false
+  viewSwitches: false,
+  hideOnGoalTurns: false
 };
 
 export const DEFAULT_TURN_HEADER_DISPLAY = {

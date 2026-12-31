@@ -335,6 +335,7 @@
           {@render toggle('raceCallout')}
           {@render toggle('actions')}
           {@render toggle('viewSwitches')}
+          {@render toggle('hideOnGoalTurns')}
           <Checkbox
             id="training-panel-projections"
             label="Hover previews"
