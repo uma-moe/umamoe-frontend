@@ -34,7 +34,8 @@ function updateAccounts<T>(request: Promise<T>): Promise<T> {
 
 export const authRepository = {
   me: () => appHttp.request<AuthUser>('/api/auth/me'),
-  deleteAccount: () => appHttp.request<void>('/api/auth/me', { method: 'DELETE' }),
+  deleteAccount: () =>
+    appHttp.request<void>('/api/auth/me', { method: 'DELETE', signOutOnUnauthorized: false }),
   login: (provider: string) =>
     appHttp.request<AuthLoginResponse>(`/api/auth/login/${encodeURIComponent(provider)}`, {
       query: { origin: window.location.origin }

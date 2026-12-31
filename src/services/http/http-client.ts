@@ -34,6 +34,8 @@ export interface HttpRequestOptions extends Omit<RequestInit, 'body'> {
   browserProof?: boolean;
   /** False keeps a 429 out of the global notice, for background requests that wait it out. */
   rateLimitNotice?: boolean;
+  /** False keeps a 401 from signing the user out, for screens that explain the ended session. */
+  signOutOnUnauthorized?: boolean;
 }
 
 interface PipelineRequest {
@@ -43,6 +45,7 @@ interface PipelineRequest {
   proofRequired: boolean;
   explicitProof: boolean;
   rateLimitNotice: boolean;
+  signOutOnUnauthorized: boolean;
 }
 
 type Next = (request: PipelineRequest) => Promise<Response>;
@@ -219,8 +222,10 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       token ? withHeaders(request, { authorization: 'Bearer ' + token }) : request
     );
 
-    if (response.status === 401 && request.ownApi && request.url.includes('/api/auth/'))
-      options.onUnauthorized?.(request.url);
+    const sessionEnded =
+      response.status === 401 && request.ownApi && request.url.includes('/api/auth/');
+    if (sessionEnded && request.signOutOnUnauthorized) options.onUnauthorized?.(request.url);
+
     return response;
   };
 
@@ -333,6 +338,7 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       responseType,
       browserProof,
       rateLimitNotice = true,
+      signOutOnUnauthorized = true,
       body,
       ...fetchOptions
     } = requestOptions;
@@ -360,7 +366,8 @@ export function createHttpClient(options: HttpClientOptions = {}) {
       ownApi,
       proofRequired: browserProof ?? ownApi,
       explicitProof: browserProof === true,
-      rateLimitNotice
+      rateLimitNotice,
+      signOutOnUnauthorized
     });
     if (!response.ok)
       throw new HttpError(
