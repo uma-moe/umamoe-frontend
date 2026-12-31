@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzySearch } from '@/lib/fuzzy-search';
   import { onMount } from 'svelte';
   import AffinityStat from '../game/AffinityStat.svelte';
   import Banner from '../feedback/Banner.svelte';
@@ -63,12 +64,10 @@
     searchPlaceholder ?? (roster ? 'Search by name or outfit' : 'Search by name...')
   );
   const filtered = $derived.by(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    const matches = options.filter(
-      (option) =>
-        !needle ||
-        `${option.name} ${option.subtitle ?? ''} ${option.id}`.toLocaleLowerCase().includes(needle)
-    );
+    const matches = fuzzySearch(options, query, ({ name, subtitle = '', id }) => ({
+      label: name,
+      keywords: `${subtitle} ${id}`
+    }));
 
     if (sort === 'name') return matches.sort((a, b) => a.name.localeCompare(b.name));
     if (sort === 'affinity') return matches.sort((a, b) => (b.affinity ?? -1) - (a.affinity ?? -1));

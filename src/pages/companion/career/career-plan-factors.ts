@@ -1,3 +1,4 @@
+import { fuzzySearch } from '@/lib/fuzzy-search';
 import { factorMetadata, type FactorMetadata } from '@/lib/game-data/factors/factors';
 
 export const BLUE_FACTOR_TEXT = {
@@ -96,16 +97,10 @@ export function searchWhiteFactors(
   picked: readonly number[],
   limit = WHITE_RESULT_LIMIT
 ): FactorMetadata[] {
-  const needle = normalizeFactorText(query);
-  if (needle.length < WHITE_QUERY_MIN) return [];
+  if (normalizeFactorText(query).length < WHITE_QUERY_MIN) return [];
 
   const taken = new Set(picked);
-  const matches: FactorMetadata[] = [];
-  for (const factor of whiteFactorOptions(catalog)) {
-    if (taken.has(Number(factor.id))) continue;
-    if (!normalizeFactorText(factor.text).includes(needle)) continue;
-    matches.push(factor);
-    if (matches.length >= limit) break;
-  }
-  return matches;
+  return fuzzySearch(whiteFactorOptions(catalog), query, (factor) => ({ label: factor.text }))
+    .filter((factor) => !taken.has(Number(factor.id)))
+    .slice(0, limit);
 }

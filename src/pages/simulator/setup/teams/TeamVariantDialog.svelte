@@ -121,15 +121,14 @@
       .filter(
         (skill) =>
           (releasedIds.size === 0 || releasedIds.has(skill.skill_id)) &&
-          selectableOwnedSkill(skill, uma.cardId) &&
-          !ownedSkillIds.has(skill.skill_id) &&
-          !addedSkillIds.includes(skill.skill_id)
+          selectableOwnedSkill(skill, uma.cardId)
       )
       .map((skill) => ({
         value: String(skill.skill_id),
         label: skill.name,
         keywords: skillSearchKeywords(skill, skills),
-        image: skillIcon(skill.icon)
+        image: skillIcon(skill.icon),
+        hidden: ownedSkillIds.has(skill.skill_id) || addedSkillIds.includes(skill.skill_id)
       }))
   );
 

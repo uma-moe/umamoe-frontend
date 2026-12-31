@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzySearch } from '@/lib/fuzzy-search';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import { umaOutfitIcon } from '@/lib/game-assets/art-links';
@@ -74,11 +75,11 @@
   });
 
   const availableTrainees = $derived.by(() => {
-    const q = pickerSearch.trim().toLowerCase();
-    const matches = allScheduleTrainees.filter(
-      (t) => !q || t.name.toLowerCase().includes(q) || String(t.id).includes(q)
-    );
-    return q ? matches.slice(0, 32) : matches.slice(0, 20);
+    const matches = fuzzySearch(allScheduleTrainees, pickerSearch, (trainee) => ({
+      label: trainee.name,
+      keywords: String(trainee.id)
+    }));
+    return matches.slice(0, pickerSearch.trim() ? 32 : 20);
   });
 
   const cells = $derived(compareCareerSchedules(slots, goalsByCardId));

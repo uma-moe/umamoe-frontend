@@ -55,7 +55,6 @@
     showBudget?: boolean;
   } = $props();
 
-  let query = $state('');
   let anchor = $state<HTMLDivElement>();
   let offersList = $state<HTMLUListElement>();
   let pickerOpen = $state(false);
@@ -70,33 +69,19 @@
   /** The shop's order, so the list can be bought in one pass; `offers.priced` keeps the optimizer's order. */
   const inShopOrder = $derived(sortByGameOrder(offers.priced, (offer) => offer.skill));
 
-  // Everything out on Global she could buy and does not have (or supersede) or have on offer yet.
+  // Everything out on Global she could buy. Skills she has, supersedes or has on offer stay hidden.
   const availableSkills = $derived<ComboboxOption[]>(
     [...skillLookup.values()]
-      .filter(
-        (skill) =>
-          isBuyableOfferSkill(skill, skillLookup, released) &&
-          !excludedOwned.has(skill.skill_id) &&
-          !onOffer.has(skill.skill_id)
-      )
+      .filter((skill) => isBuyableOfferSkill(skill, skillLookup, released))
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((skill) => ({
         value: String(skill.skill_id),
         label: skill.name,
         keywords: skillSearchKeywords(skill, skillLookup),
-        image: skillIcon(skill.icon)
+        image: skillIcon(skill.icon),
+        hidden: excludedOwned.has(skill.skill_id) || onOffer.has(skill.skill_id)
       }))
   );
-
-  const options = $derived.by(() => {
-    const name = query.trim().toLocaleLowerCase();
-    if (!name) return availableSkills;
-
-    const exact = availableSkills.find((option) => option.label.toLocaleLowerCase() === name);
-    if (!exact) return availableSkills;
-
-    return [exact, ...availableSkills.filter((option) => option !== exact)];
-  });
 
   function clearOffers() {
     clearedOffers = structuredClone($state.snapshot(buildSearch.offers));
@@ -309,8 +294,7 @@
         hideLabel
         placeholder="Type a skill name to add it..."
         prefixIcon="search"
-        {options}
-        bind:query
+        options={availableSkills}
         action
         popupAnchor={anchor}
         maxResults={12}

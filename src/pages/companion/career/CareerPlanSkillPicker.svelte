@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { fuzzySearch } from '@/lib/fuzzy-search';
   import { skillTier } from '@/lib/game-data/skills/skill-priorities';
   import { onMount } from 'svelte';
   import Button from '@/components/controls/Button.svelte';
@@ -31,17 +32,11 @@
   const pickedIds = $derived(new Set([...skills.needed, ...skills.nice, ...skills.avoid]));
 
   const results = $derived.by(() => {
-    const needle = query.trim().toLowerCase();
-    if (!catalog || needle.length < 2) return [];
+    if (!catalog || query.trim().length < 2) return [];
 
-    const matches: SkillData[] = [];
-    for (const skill of catalog.values()) {
-      if (pickedIds.has(skill.skill_id)) continue;
-      if (!skill.name.toLowerCase().includes(needle)) continue;
-      matches.push(skill);
-      if (matches.length >= MAX_RESULTS) break;
-    }
-    return matches;
+    return fuzzySearch(catalog.values(), query, (skill) => ({ label: skill.name }))
+      .filter((skill) => !pickedIds.has(skill.skill_id))
+      .slice(0, MAX_RESULTS);
   });
 
   const wantedSkillPoints = $derived(

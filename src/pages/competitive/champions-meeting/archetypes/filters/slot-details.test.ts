@@ -211,7 +211,7 @@ describe('slot detail filters', () => {
     ).toBe('Without Kitasan Black (SSR Speed) 0LB');
   });
 
-  it('builds skill and support picker options while excluding already selected IDs', () => {
+  it('builds skill and support picker options and hides already selected IDs', () => {
     const skills = new Map([
       [200331, { skill_id: 200331, name: 'Groundwork', rarity: 1, icon: 'utx_ico_skill_20011' }],
       [910071, { skill_id: 910071, name: 'Angling', rarity: 4, icon: '', inherited: true }],
@@ -224,7 +224,10 @@ describe('slot detail filters', () => {
       new Set([200331])
     );
 
-    expect(skillOptions.map((option) => option.value)).toEqual(['910071']);
+    expect(skillOptions.map(({ value, hidden }) => ({ value, hidden }))).toEqual([
+      { value: '910071', hidden: false },
+      { value: '200331', hidden: true }
+    ]);
     expect(skillOptions[0]?.label).toBe('Angling (Inherited)');
 
     const supports = [
@@ -249,7 +252,10 @@ describe('slot detail filters', () => {
 
     const supportOptions = buildSupportPickerOptions(supports, new Set([30014]));
 
-    expect(supportOptions.map((option) => option.value)).toEqual(['30028']);
+    expect(supportOptions.map(({ value, hidden }) => ({ value, hidden }))).toEqual([
+      { value: '30028', hidden: false },
+      { value: '30014', hidden: true }
+    ]);
     expect(supportOptions[0]?.label).toContain('Kitasan Black');
   });
 

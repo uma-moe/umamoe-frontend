@@ -38,13 +38,12 @@
   let { tab, filters, picks, collection, characters }: Props = $props();
 
   const skillOptions = $derived(
-    [...collection.skillCatalog.values()]
-      .filter((skill) => !filters.selectedSkills.includes(skill.skill_id))
-      .map((skill) => ({
-        value: String(skill.skill_id),
-        label: skill.name,
-        image: skillIcon(skill.icon)
-      }))
+    [...collection.skillCatalog.values()].map((skill) => ({
+      value: String(skill.skill_id),
+      label: skill.name,
+      image: skillIcon(skill.icon),
+      hidden: filters.selectedSkills.includes(skill.skill_id)
+    }))
   );
 
   function umaItems(ids: number[] = []) {
@@ -239,14 +238,13 @@
             hideLabel
             placeholder="Race name or grade…"
             prefixIcon="search"
-            options={filters.raceChoices
-              .filter((race) => !filters.selectedRaceIds.includes(race.id))
-              .map((race) => ({
-                value: String(race.id),
-                label: race.name,
-                image: race.image,
-                keywords: (race.grade ?? '') + ' ' + (race.searchText ?? '')
-              }))}
+            options={filters.raceChoices.map((race) => ({
+              value: String(race.id),
+              label: race.name,
+              image: race.image,
+              keywords: (race.grade ?? '') + ' ' + (race.searchText ?? ''),
+              hidden: filters.selectedRaceIds.includes(race.id)
+            }))}
             bind:query={filters.raceQuery}
             action
             maxResults={12}

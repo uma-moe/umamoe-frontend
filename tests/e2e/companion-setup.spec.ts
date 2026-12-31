@@ -115,7 +115,7 @@ test('adds skills directly to a chosen tier and shows each group once', async ({
   const bucket = page.getByRole('combobox', { name: 'Add skill to' });
   await bucket.click();
   await page.getByRole('option', { name: 'Add to Good' }).click();
-  await add.fill('Groundwork');
+  await add.fill('groundwrok');
   await page.getByRole('option', { name: 'Groundwork', exact: true }).click();
   await expect(add).toHaveValue('');
 
@@ -314,7 +314,7 @@ test('builds a parent loop from pinned skill sources through matching white spar
   await expect(page.getByRole('menuitemradio', { name: 'Skill name, ascending' })).toBeChecked();
   await page.keyboard.press('Escape');
 
-  await page.getByLabel('Search skills').fill('Groundwork');
+  await page.getByLabel('Search skills').fill('groundwrok');
   const priority = skills.getByRole('group', { name: 'Priority for Groundwork' });
   const core = priority.getByRole('button', { name: 'Core' });
   await expect(core).toHaveAttribute('aria-pressed', 'true');

@@ -1,3 +1,4 @@
+import { fuzzyFilter } from '@/lib/fuzzy-search';
 import { umaPortrait, skillIcon } from '@/lib/game-assets/art-links';
 import { isNegativeSkill, upgradedSkill } from '@/lib/game-data/skills/skill-groups';
 import { isEvoSkill, type SkillData } from '@/lib/game-data/skills/skills';
@@ -345,18 +346,17 @@ function dayBoundShown(skill: SkillData, options: PlotOptions): boolean {
   return options.showDayBound || options.comparedSkillIds?.has(skill.skill_id) === true;
 }
 
+function searchedSkillIds({ points, skills, search }: PlotOptions): Set<number> {
+  if (search.trim() === '') return new Set();
+
+  const plottedSkills = points.flatMap((point) => skills.get(point.skillId) ?? []);
+  const matches = fuzzyFilter(plottedSkills, search, (skill) => ({ label: skill.name }));
+  return new Set(matches.map((skill) => skill.skill_id));
+}
+
 function candidatesOf(options: PlotOptions): Candidate[] {
-  const search = options.search.trim().toLowerCase();
-  // When searching, also surface and highlight evolved versions of any base gold skill whose name matches.
-  const matchedBaseIds = new Set<number>();
-  if (search !== '' && options.evolvesFrom && options.evolvesFrom.size > 0) {
-    for (const point of options.points) {
-      const skill = options.skills.get(point.skillId);
-      if (skill !== undefined && skill.name.toLowerCase().includes(search)) {
-        matchedBaseIds.add(skill.skill_id);
-      }
-    }
-  }
+  const searching = options.search.trim() !== '';
+  const matchedIds = searchedSkillIds(options);
 
   const candidates: Candidate[] = [];
   for (const point of options.points) {
@@ -370,11 +370,12 @@ function candidatesOf(options: PlotOptions): Candidate[] {
     const versionHidden =
       options.uniqueVersion !== undefined && rarity === hiddenRarity(options.uniqueVersion);
 
-    const directNameMatch = search !== '' && skill.name.toLowerCase().includes(search);
+    const directNameMatch = matchedIds.has(skill.skill_id);
     const baseId = rarity === 'evolved' ? options.evolvesFrom?.get(skill.skill_id) : undefined;
-    const baseNameMatch = baseId !== undefined && matchedBaseIds.has(baseId);
+    // An evolved skill also shows up when the name of its base gold skill matches.
+    const baseNameMatch = baseId !== undefined && matchedIds.has(baseId);
     const searchMatch = directNameMatch || baseNameMatch;
-    const nameMatches = search === '' || searchMatch;
+    const nameMatches = !searching || searchMatch;
     const umaGivesIt = options.umaSkillIds === undefined || options.umaSkillIds.has(skill.skill_id);
     const revealedEvo =
       rarity === 'evolved' && options.revealedEvoIds?.has(skill.skill_id) === true;
