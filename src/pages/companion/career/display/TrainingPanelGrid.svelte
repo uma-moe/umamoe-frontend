@@ -128,6 +128,7 @@
   let needed = new Map<TrainingBlock, number>();
   let pointerX = 0;
   let pointerY = 0;
+  let trainingRows = $state(0);
 
   const columns = $derived(gridColumns(layout));
   const rowHeight = GRID_ROW_HEIGHT;
@@ -160,10 +161,17 @@
       : selected
   );
   const layerItems = $derived(overlaps.map((id) => ({ id, label: panelName(id) })));
+  // Some turns have taller training offers than the turn the layout was saved on.
+  const trainingCanGrow = $derived(!editing && cards.training?.detail !== 'full');
+  const shown = $derived(
+    trainingCanGrow && base.training && trainingRows > base.training.h
+      ? growRow(base, 'training', trainingRows, visible)
+      : base
+  );
   const lifting = $derived(drag?.handle === 'move' && !drag.part);
   // The rest of a row follows while one of its blocks is resized.
   const drawn = $derived(
-    drag && target && !drag.part && !lifting ? level(drag.block, target, base) : base
+    drag && target && !drag.part && !lifting ? level(drag.block, target, base) : shown
   );
   const guideHeight = rowHeight * GRID_ROW_STEPS;
   const rowCount = $derived(Math.max(0, ...Object.values(base).map((rect) => rect.y + rect.h)));
@@ -631,6 +639,26 @@
   });
 
   $effect(() => {
+    if (!trainingCanGrow || !visible.includes('training')) return;
+
+    base;
+    gridWidth;
+    const panel = root.querySelector<HTMLElement>('[data-training-block="training"]');
+    if (!panel) return;
+
+    function measureTraining() {
+      const isSummary = panel?.querySelector('.compact-panel') !== null;
+      trainingRows = isSummary ? 0 : (contentRows('training') ?? 0);
+    }
+
+    measureTraining();
+    const observer = new MutationObserver(measureTraining);
+    observer.observe(panel, { childList: true, characterData: true, subtree: true });
+
+    return () => observer.disconnect();
+  });
+
+  $effect(() => {
     if (!editing) return;
 
     canvas.surface = surface;
@@ -800,6 +828,7 @@
             {editing}
             {onedit}
             summary={summaries[block]}
+            savedHeight={(base[block]?.h ?? rect.h) * rowHeight}
           >
             {#if isHudPart(block)}
               {@render partCell(block)}
