@@ -1,0 +1,48 @@
+name: Test
+
+# Pull requests into main already run these checks in the image build.
+on:
+  pull_request:
+    branches:
+      - beta
+    paths-ignore:
+      - "**.md"
+
+permissions:
+  contents: read
+
+# A new push stops the old run.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Type Check And Tests
+    # Tests run on our own server, so they use no paid GitHub minutes. Pull requests from forks run on
+    # GitHub, because the server must not run code from strangers. The server also enforces this itself.
+    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The same Node.js version as the Dockerfile.
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Generate code
+        run: npm run generate
+
+      - name: Run type check
+        run: npm run check
+
+      - name: Run tests
+        run: npm run test:run
