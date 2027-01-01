@@ -1,0 +1,15 @@
+.career-races-dialog-body {
+  display: grid;
+  gap: var(--space-3);
+  font-size: var(--font-sm);
+}
+
+.career-races-dialog-body p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.career-races-dialog-body p[role='alert'] {
+  color: var(--color-danger);
+}

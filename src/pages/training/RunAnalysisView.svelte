@@ -11,7 +11,7 @@
   import Shards from './report/scenario/Shards.svelte';
   import { insightTurn, scenarioNotes, shardName } from './report/scenario/grandmasters';
   import { sharedRunPath } from './run-links';
-  import { onMount, onDestroy } from 'svelte';
+  import { onMount, onDestroy, type Snippet } from 'svelte';
   import SkillChip from '@/components/game/SkillChip.svelte';
   import { skillRarity } from '@/lib/game-data/skills/skills';
   import Badge from '@/components/Badge.svelte';
@@ -99,6 +99,8 @@
     fullReport?: boolean;
     syncHash?: boolean;
     sharedView?: boolean;
+    careerRaces?: Snippet<[readonly { turn: number; raceName: string; calendarLabel: string }[]]>;
+    careerRaceCount?: number;
     onClose?: () => void;
   }
 
@@ -113,10 +115,13 @@
     fullReport = false,
     syncHash = true,
     sharedView = false,
+    careerRaces,
+    careerRaceCount,
     onClose
   }: Props = $props();
 
-  type RunSectionTab = 'scenario' | 'events' | 'rng' | 'timeline' | 'deck' | 'build' | 'audit';
+  type RunSectionTab =
+    'scenario' | 'events' | 'rng' | 'timeline' | 'deck' | 'build' | 'races' | 'audit';
   const STAT_META = [
     { key: 'speed', short: 'SPD', full: 'Speed', colorVar: 'var(--stat-speed)' },
     { key: 'stamina', short: 'STA', full: 'Stamina', colorVar: 'var(--stat-stamina)' },
@@ -193,9 +198,12 @@
   }
 
   const hasTurnLog = $derived(report.turns.length > 0);
-  const resolvedSection = $derived<RunSectionTab>(
-    !hasTurnLog && !userPickedSection ? 'deck' : activeSection
-  );
+  const resolvedSection = $derived.by<RunSectionTab>(() => {
+    if (activeSection === 'races' && !careerRaces) {
+      return hasTurnLog ? 'timeline' : 'deck';
+    }
+    return !hasTurnLog && !userPickedSection ? 'deck' : activeSection;
+  });
 
   const showSummary = $derived(!hasTurnLog || (expandedSummary ?? resolvedSection === 'timeline'));
   const sectionTabs = $derived.by<Array<{ id: RunSectionTab; label: string; count?: number }>>(
@@ -217,6 +225,13 @@
         label: 'Build',
         count: learned.length || undefined
       });
+      if (careerRaces) {
+        tabs.push({
+          id: 'races',
+          label: 'Races',
+          count: careerRaceCount || undefined
+        });
+      }
       if (hasTurnLog) {
         tabs.push({ id: 'audit', label: 'Turn log', count: report.turns.length });
       }
@@ -442,6 +457,14 @@
     activeSection = 'timeline';
     userPickedSection = true;
   }
+
+  $effect(() => {
+    if (!syncHash || userPickedSection || !careerRaces) return;
+    if (location.hash === '#races') {
+      activeSection = 'races';
+      userPickedSection = true;
+    }
+  });
 
   onMount(() => {
     if (!syncHash) return;
@@ -1144,6 +1167,7 @@
             scenario: report.scenarioId === 5 ? 'Tree' : 'Mode',
             deck: 'Deck',
             build: 'Build',
+            races: 'Races',
             audit: 'Log'
           }[tab.id]}
         </span>
@@ -2097,6 +2121,10 @@
         </Disclosure>
       </div>
     {/if}
+  {:else if resolvedSection === 'races' && careerRaces}
+    <Card padding="sm">
+      {@render careerRaces(report.races)}
+    </Card>
   {:else if resolvedSection === 'audit' && hasTurnLog && fullReport}
     <Card padding="sm">
       <TurnLedger

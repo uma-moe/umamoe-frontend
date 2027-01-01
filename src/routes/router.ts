@@ -35,6 +35,8 @@ const loadBoardPage: PageLoader = () => import('@/pages/rankings/records/Records
 const loadRunPage: PageLoader = () => import('@/pages/training/RunPage.svelte');
 const loadSharedReplayPage: PageLoader = () =>
   import('@/pages/profile/collection/replays/SharedReplayPage.svelte');
+const loadSharedCareerRacePage: PageLoader = () =>
+  import('@/pages/profile/collection/replays/career-races/SharedCareerRacePage.svelte');
 const loadRecordsPage: PageLoader = () => import('@/pages/profile/ProfileRecordsPage.svelte');
 const loadSettingsPage: PageLoader = () => import('@/pages/settings/SettingsPage.svelte');
 const loadLegacyRedirectPage: PageLoader = () => import('./LegacyRedirectPage.svelte');
@@ -50,6 +52,7 @@ const recordsPages = new Set<PageLoader>([
   loadRunRankingRedirect,
   loadRunPage,
   loadSharedReplayPage,
+  loadSharedCareerRacePage,
   loadRecordsPage
 ]);
 
@@ -97,6 +100,7 @@ const pageModules = {
   '/run/:shareId': loadRunPage,
   '/training/runs/:shareId': loadRunPage,
   '/replays/:shareId': loadSharedReplayPage,
+  '/shares/career-races/:setId/:replayId': loadSharedCareerRacePage,
   '/logs': loadLogsPage,
   '/logs/cm/current': loadLogsPage,
   '/logs/loh/current': loadLogsPage,

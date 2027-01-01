@@ -112,6 +112,7 @@ describe('competition uploads', () => {
       '/logs/cm/current',
       '/logs/loh/current',
       '/replays/sample_ID-42',
+      '/shares/career-races/set_1/replay-2',
       '/run/sample_ID-42',
       '/training/runs/sample_ID-42',
       '/logs/cm/123/5'
@@ -123,5 +124,7 @@ describe('competition uploads', () => {
     expect(safeAuthReturnTo('/logs/other/123/5')).toBeNull();
     expect(safeAuthReturnTo('/run/../settings')).toBeNull();
     expect(safeAuthReturnTo('/replays/../settings')).toBeNull();
+    expect(safeAuthReturnTo('/shares/career-races/../settings')).toBeNull();
+    expect(safeAuthReturnTo('/shares/career-races/only-one')).toBeNull();
   });
 });

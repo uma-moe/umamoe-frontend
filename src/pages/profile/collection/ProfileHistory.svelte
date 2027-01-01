@@ -44,6 +44,7 @@
   import { ReplaySharing } from './replays/replay-access.svelte';
   import ReplaySharePrompt from './replays/ReplaySharePrompt.svelte';
   import { replayPages, replaySources } from './replays/replay-sources';
+  import CareerRaceSetsPanel from './replays/career-races/CareerRaceSetsPanel.svelte';
   import RunDirectory from '@/pages/training/logs/RunDirectory.svelte';
   import RunSelection from '@/pages/training/logs/RunSelection.svelte';
   import RecordError from '../records/RecordError.svelte';
@@ -68,7 +69,15 @@
   let historySection: HTMLDivElement;
   let offset = $state(0);
   let pageSearch = $state('');
+  let replayView = $derived<'replays' | 'career'>(
+    router.route.search.source === 'career' ? 'career' : 'replays'
+  );
+  let careerRefresh = $state(0);
   let source = $derived<string>(router.route.search.source === 'cm' ? 'cm' : '');
+  const replayViewOptions = [
+    { value: 'replays', label: 'Race replays', short: 'Races' },
+    { value: 'career', label: 'Career races', short: 'Career' }
+  ];
   const replayKinds = new SvelteSet<string>();
   let replayResults = $state.raw<ReadonlyMap<string, LobbyOutcome>>(new Map());
   const hasMeetings = $derived(replayKinds.has('cm') || replayKinds.has('champions_meeting'));
@@ -94,10 +103,13 @@
   const filtered = $derived(Boolean(filters.run_mode || filters.scenario_id || filters.status));
   const firstReplays = $derived.by(() => {
     attempt;
+    if (mode !== 'replays' || replayView !== 'replays') return null;
     return companionRepository.listReplays(accountId, { limit: pageSize + 1, offset: 0 });
   });
   const sharing = $derived(new ReplaySharing(accountId));
-  const getReplayPage = $derived(replayPages({ accountId, first: firstReplays, pageSize, source }));
+  const getReplayPage = $derived(
+    firstReplays ? replayPages({ accountId, first: firstReplays, pageSize, source }) : null
+  );
   const request = $derived.by(() => {
     attempt;
     const owner = accountId;
@@ -113,6 +125,8 @@
       }));
     }
 
+    if (!getReplayPage) return null;
+
     return Promise.all([getReplayPage(offset), loadProfileCatalog()]).then(([rows, data]) => {
       for (const row of rows) replayKinds.add(row.race_kind);
       return { kind: 'replays' as const, rows, meetings: data.meetings };
@@ -122,6 +136,20 @@
     attempt;
     return mode === 'runs' && showHistory ? companionRepository.getAnalytics(accountId) : null;
   });
+
+  function changeReplayView(value: string) {
+    const next = value === 'career' ? 'career' : 'replays';
+    replayView = next;
+    pageSearch = '';
+    offset = 0;
+
+    const url = new URL(location.href);
+    if (next === 'career') url.searchParams.set('source', 'career');
+    else if (source === 'cm') url.searchParams.set('source', 'cm');
+    else url.searchParams.delete('source');
+
+    history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+  }
 
   function changeSource(value: string) {
     source = value;
@@ -152,6 +180,11 @@
   }
 
   function refreshHistory() {
+    if (mode === 'replays' && replayView === 'career') {
+      careerRefresh++;
+      return;
+    }
+
     attempt++;
     if (mode === 'runs') scores.retry();
     else sharing.changes.clear();
@@ -370,43 +403,55 @@
         />
       {/if}
     {:else}
-      <h2>Replays</h2>
-      <div class="replay-sources">
-        {#await firstReplays then initial}
-          {@const sources = replaySources(
-            replayKinds,
-            initial.length <= pageSize ? initial : undefined
-          )}
-          {#if sources.length > 5}
-            <SelectField
-              id="replay-source"
-              label="Replay source"
-              hideLabel
-              options={sources}
-              value={source}
-              onchange={changeSource}
-            />
-          {:else}
-            <SegmentedControl
-              label="Replay source"
-              compact
-              options={sources}
-              value={source}
-              onchange={changeSource}
-            />
-          {/if}
-        {:catch}
-          <small>Sources unavailable</small>
-        {/await}
+      <div class="replay-view">
+        <SegmentedControl
+          label="Replay category"
+          compact
+          options={replayViewOptions}
+          value={replayView}
+          onchange={changeReplayView}
+        />
       </div>
+      {#if replayView === 'replays' && firstReplays}
+        <div class="replay-sources">
+          {#await firstReplays then initial}
+            {@const sources = replaySources(
+              replayKinds,
+              initial.length <= pageSize ? initial : undefined
+            )}
+            {#if sources.length > 5}
+              <SelectField
+                id="replay-source"
+                label="Replay source"
+                hideLabel
+                options={sources}
+                value={source}
+                onchange={changeSource}
+              />
+            {:else}
+              <SegmentedControl
+                label="Replay source"
+                compact
+                options={sources}
+                value={source}
+                onchange={changeSource}
+              />
+            {/if}
+          {:catch}
+            <small>Sources unavailable</small>
+          {/await}
+        </div>
+      {/if}
       <div class="replay-search history-search">
         <TextField
           id="replay-search"
-          label="Search replays on this page"
+          label={replayView === 'career'
+            ? 'Search career races on this page'
+            : 'Search replays on this page'}
           hideLabel
           prefixIcon="search"
           type="search"
-          placeholder="Search this page"
+          placeholder={replayView === 'career' ? 'Search career races' : 'Search this page'}
           bind:value={pageSearch}
         />
       </div>
@@ -497,165 +542,176 @@
         />
       {/if}
       <Card padding="sm">
-        {#await request}
-          <Spinner
-            centered
-            label="Loading history"
+        {#if mode === 'replays' && replayView === 'career'}
+          <CareerRaceSetsPanel
+            {accountId}
+            {characters}
+            search={pageSearch}
+            refreshKey={careerRefresh}
+            {pageSize}
+            clearSearch={() => (pageSearch = '')}
           />
-        {:then history}
-          {@const rows = history.rows}
-          {#if !rows.length}
-            <EmptyState
-              compact
-              icon="activity"
-              description={emptyDescription()}
-              title={emptyTitle()}
-            >
-              {#snippet actions()}
-                {#if source}
+        {:else if request}
+          {#await request}
+            <Spinner
+              centered
+              label="Loading history"
+            />
+          {:then history}
+            {@const rows = history.rows}
+            {#if !rows.length}
+              <EmptyState
+                compact
+                icon="activity"
+                description={emptyDescription()}
+                title={emptyTitle()}
+              >
+                {#snippet actions()}
+                  {#if source}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onclick={() => changeSource('')}
+                    >
+                      Show all sources
+                    </Button>
+                  {:else if !filtered && !offset}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      href="/companion/sync"
+                    >
+                      Open Companion sync
+                    </Button>
+                  {/if}
+                {/snippet}
+              </EmptyState>
+            {:else if history.kind === 'runs'}
+              {@const matches = runsOnPage({
+                rows: history.rows,
+                catalog: history.catalog,
+                search: pageSearch,
+                scores,
+                sort
+              })}
+              {#if history.catalog.incomplete || scores.failed}
+                <div class="history-warning">
+                  <span>
+                    {history.catalog.incomplete
+                      ? 'Some trainee, deck or skill data is unavailable.'
+                      : 'Log scores are unavailable.'}
+                  </span>
                   <Button
                     size="sm"
                     variant="secondary"
-                    onclick={() => changeSource('')}
+                    onclick={history.catalog.incomplete ? refreshHistory : scores.retry}
                   >
-                    Show all sources
+                    Retry
                   </Button>
-                {:else if !filtered && !offset}
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    href="/companion/sync"
-                  >
-                    Open Companion sync
-                  </Button>
-                {/if}
-              {/snippet}
-            </EmptyState>
-          {:else if history.kind === 'runs'}
-            {@const matches = runsOnPage({
-              rows: history.rows,
-              catalog: history.catalog,
-              search: pageSearch,
-              scores,
-              sort
-            })}
-            {#if history.catalog.incomplete || scores.failed}
-              <div class="history-warning">
-                <span>
-                  {history.catalog.incomplete
-                    ? 'Some trainee, deck or skill data is unavailable.'
-                    : 'Log scores are unavailable.'}
-                </span>
+                </div>
+              {/if}
+              {#if matches.length}
+                <RunDirectory
+                  catalog={history.catalog}
+                  runs={matches}
+                  {scores}
+                  profileHistory
+                  sorting={{ order: sort, toggle: toggleSort }}
+                  selectedKey={selected?.run.key}
+                >
+                  {#snippet actions(item, name)}
+                    {#if selected && selected.run.key !== item.key}
+                      <Button
+                        size="sm"
+                        variant="row"
+                        icon="add"
+                        title={'Use ' + name + ' as run B'}
+                        ariaLabel={'Use as B to compare ' + selected.name + ' with ' + name}
+                        href={comparisonPath(selected.run.key, item.key)}
+                      />
+                    {:else}
+                      <Button
+                        size="sm"
+                        variant="row"
+                        ariaLabel={selected ? 'Run A, remove ' + name : 'Compare ' + name}
+                        icon={selected ? 'check' : 'swap'}
+                        title={selected ? 'Remove run A' : 'Compare runs'}
+                        ariaPressed={Boolean(selected)}
+                        onclick={() => (selected = selected ? null : { run: item, name })}
+                      />
+                    {/if}
+                  {/snippet}
+                </RunDirectory>
+              {:else}
+                <EmptyState
+                  title="No matching trainees on this page"
+                  description="Try a different name or outfit."
+                  icon="search"
+                  compact
+                >
+                  {#snippet actions()}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onclick={() => (pageSearch = '')}
+                    >
+                      Clear search
+                    </Button>
+                  {/snippet}
+                </EmptyState>
+              {/if}
+            {:else}
+              {#if launcher.error}
+                <p role="alert">{launcher.error}</p>
+              {/if}
+              <ReplayList
+                {sharing}
+                rows={history.rows.slice(0, pageSize)}
+                meetings={history.meetings}
+                loadingId={launcher.loadingId}
+                open={(id, title) => launcher.recorded(accountId, id, title)}
+                outcomes={replayResults}
+                {characters}
+                bind:sortKey={replaySort}
+                bind:sortDirection={replayDirection}
+                search={pageSearch}
+                clear={() => (pageSearch = '')}
+              />
+            {/if}
+            {#if offset > 0 || rows.length > pageSize}
+              <div class="more">
                 <Button
                   size="sm"
                   variant="secondary"
-                  onclick={history.catalog.incomplete ? refreshHistory : scores.retry}
+                  disabled={!offset}
+                  onclick={() => changePage(-pageSize)}
                 >
-                  Retry
+                  Previous
+                </Button>
+                <small>Page {offset / pageSize + 1}</small>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={rows.length <= pageSize}
+                  onclick={() => changePage(pageSize)}
+                >
+                  Next
                 </Button>
               </div>
             {/if}
-            {#if matches.length}
-              <RunDirectory
-                catalog={history.catalog}
-                runs={matches}
-                {scores}
-                profileHistory
-                sorting={{ order: sort, toggle: toggleSort }}
-                selectedKey={selected?.run.key}
-              >
-                {#snippet actions(item, name)}
-                  {#if selected && selected.run.key !== item.key}
-                    <Button
-                      size="sm"
-                      variant="row"
-                      icon="add"
-                      title={'Use ' + name + ' as run B'}
-                      ariaLabel={'Use as B to compare ' + selected.name + ' with ' + name}
-                      href={comparisonPath(selected.run.key, item.key)}
-                    />
-                  {:else}
-                    <Button
-                      size="sm"
-                      variant="row"
-                      ariaLabel={selected ? 'Run A, remove ' + name : 'Compare ' + name}
-                      icon={selected ? 'check' : 'swap'}
-                      title={selected ? 'Remove run A' : 'Compare runs'}
-                      ariaPressed={Boolean(selected)}
-                      onclick={() => (selected = selected ? null : { run: item, name })}
-                    />
-                  {/if}
-                {/snippet}
-              </RunDirectory>
-            {:else}
-              <EmptyState
-                title="No matching trainees on this page"
-                description="Try a different name or outfit."
-                icon="search"
-                compact
-              >
-                {#snippet actions()}
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onclick={() => (pageSearch = '')}
-                  >
-                    Clear search
-                  </Button>
-                {/snippet}
-              </EmptyState>
-            {/if}
-          {:else}
-            {#if launcher.error}
-              <p role="alert">{launcher.error}</p>
-            {/if}
-            <ReplayList
-              {sharing}
-              rows={history.rows.slice(0, pageSize)}
-              meetings={history.meetings}
-              loadingId={launcher.loadingId}
-              open={(id, title) => launcher.recorded(accountId, id, title)}
-              outcomes={replayResults}
-              {characters}
-              bind:sortKey={replaySort}
-              bind:sortDirection={replayDirection}
-              search={pageSearch}
-              clear={() => (pageSearch = '')}
+          {:catch error}
+            <RecordError
+              {error}
+              retry={() => attempt++}
             />
-          {/if}
-          {#if offset > 0 || rows.length > pageSize}
-            <div class="more">
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={!offset}
-                onclick={() => changePage(-pageSize)}
-              >
-                Previous
-              </Button>
-              <small>Page {offset / pageSize + 1}</small>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={rows.length <= pageSize}
-                onclick={() => changePage(pageSize)}
-              >
-                Next
-              </Button>
-            </div>
-          {/if}
-        {:catch error}
-          <RecordError
-            {error}
-            retry={() => attempt++}
-          />
-        {/await}
+          {/await}
+        {/if}
       </Card>
     </div>
   {/if}
 </div>
 
-{#if mode === 'replays'}
+{#if mode === 'replays' && replayView === 'replays'}
   <ReplaySharePrompt {sharing} />
 {/if}
 

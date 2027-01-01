@@ -137,7 +137,9 @@ describe('UploadHealthNotice', () => {
       }
     });
 
-    expect(screen.getByText('Another plugin (other_net_mod.dll) is blocking game data')).toBeTruthy();
+    expect(
+      screen.getByText('Another plugin (other_net_mod.dll) is blocking game data')
+    ).toBeTruthy();
     expect(
       screen.getByText(
         'Game requests are active, but other_net_mod.dll intercepted responses before Umapyon could read them.'

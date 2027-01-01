@@ -8,6 +8,7 @@
   import ReplaySharePrompt from '@/pages/profile/collection/replays/ReplaySharePrompt.svelte';
   import { ReplaySharing } from '@/pages/profile/collection/replays/replay-access.svelte';
   import type { ReplayListEntry } from '@/pages/profile/collection/replays/replay-summary';
+  import CareerRaceSetsPanel from '@/pages/profile/collection/replays/career-races/CareerRaceSetsPanel.svelte';
   import { recordsRepository } from '@/pages/profile/records/records-repository';
   import Button from '@/components/controls/Button.svelte';
   import SegmentedControl, { type Segment } from '@/components/controls/SegmentedControl.svelte';
@@ -74,6 +75,8 @@
   let characters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
   let meetings = $state.raw<MeetingCatalog>(new Map());
   let search = $state('');
+  let archiveView = $state<'replays' | 'career'>('replays');
+  let careerRefresh = $state(0);
   let storage = $state('all');
   let sortKey = $state('recorded');
   let sortDirection = $state<'ascending' | 'descending'>('descending');
@@ -105,6 +108,11 @@
   const rows = $derived(filteredRaces.map(replayEntry));
   const kindCounts = $derived(countRecordedRacesByKind(sourceRaces));
   const sourceCounts = $derived(countRecordedRacesBySource(mergedRaces));
+
+  const archiveViewOptions: Segment[] = [
+    { value: 'replays', label: 'Race replays', short: 'Races' },
+    { value: 'career', label: 'Career races', short: 'Career' }
+  ];
 
   const storageOptions = $derived<Segment[]>([
     { value: 'all', label: 'All sources', short: 'All' },
@@ -143,6 +151,12 @@
   const bothSourcesUnavailable = $derived(
     companionOffline && !canInspectCloud && mergedRaces.length === 0
   );
+
+  $effect(() => {
+    if (!canInspectCloud && archiveView === 'career') {
+      archiveView = 'replays';
+    }
+  });
   function replayEntry(item: RecordedRaceItem): ReplayListEntry {
     const race_kind = item.kind === 'tt' ? 'team_trials' : item.kind;
     if (item.cloudRow) {
@@ -545,44 +559,81 @@
           class="replay-archive"
           aria-labelledby="recorded-races-heading"
         >
-          <div class="archive-toolbar">
+          <div
+            class="archive-toolbar"
+            class:career-mode={archiveView === 'career'}
+          >
             <div class="archive-head">
-              <h2 id="recorded-races-heading">Race replays</h2>
-              <SegmentedControl
-                label="Recording source"
-                compact
-                options={storageOptions}
-                bind:value={storage}
-              />
+              {#if canInspectCloud}
+                <h2
+                  id="recorded-races-heading"
+                  class="sr-only"
+                >
+                  {archiveView === 'career' ? 'Career races' : 'Race replays'}
+                </h2>
+                <SegmentedControl
+                  label="Archive category"
+                  compact
+                  options={archiveViewOptions}
+                  value={archiveView}
+                  onchange={(value) => {
+                    archiveView = value === 'career' ? 'career' : 'replays';
+                    search = '';
+                  }}
+                />
+              {:else}
+                <h2 id="recorded-races-heading">Race replays</h2>
+              {/if}
+              {#if archiveView === 'replays'}
+                <SegmentedControl
+                  label="Recording source"
+                  compact
+                  options={storageOptions}
+                  bind:value={storage}
+                />
+              {/if}
               <Button
                 variant="secondary"
                 size="sm"
                 icon="refresh"
-                title="Refresh replays"
-                ariaLabel="Refresh replays"
-                {loading}
-                onclick={refreshRaces}
+                title={archiveView === 'career' ? 'Refresh career races' : 'Refresh replays'}
+                ariaLabel={archiveView === 'career' ? 'Refresh career races' : 'Refresh replays'}
+                loading={archiveView === 'replays' ? loading : false}
+                onclick={() => {
+                  if (archiveView === 'career') careerRefresh++;
+                  else void refreshRaces();
+                }}
               />
             </div>
             <div class="archive-tools">
-              <SegmentedControl
-                label="Filter race kind"
-                compact
-                options={filterOptions}
-                bind:value={filter}
-              />
+              {#if archiveView === 'replays'}
+                <SegmentedControl
+                  label="Filter race kind"
+                  compact
+                  options={filterOptions}
+                  bind:value={filter}
+                />
+              {/if}
               <TextField
                 id="companion-replay-search"
-                label="Search replays"
+                label={archiveView === 'career' ? 'Search career races' : 'Search replays'}
                 hideLabel
                 prefixIcon="search"
                 type="search"
-                placeholder="Search replays"
+                placeholder={archiveView === 'career' ? 'Search career races' : 'Search replays'}
                 bind:value={search}
               />
             </div>
           </div>
-          {#if loading && mergedRaces.length === 0}
+          {#if archiveView === 'career' && canInspectCloud}
+            <CareerRaceSetsPanel
+              {accountId}
+              {characters}
+              {search}
+              refreshKey={careerRefresh}
+              clearSearch={() => (search = '')}
+            />
+          {:else if loading && mergedRaces.length === 0}
             <Spinner
               centered
               minHeight="120px"

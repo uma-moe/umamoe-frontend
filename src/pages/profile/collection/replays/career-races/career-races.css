@@ -1,0 +1,93 @@
+.career-races {
+  container-type: inline-size;
+  --control-height: 32px;
+  --segmented-compact-height: var(--control-height);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.career-races-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.career-races-packing {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+}
+
+.career-races-table {
+  min-width: 0;
+  --access-width: 134px;
+  --action-width: 42px;
+  --recorded-width: 154px;
+}
+
+.career-races-table :global(table) {
+  table-layout: fixed;
+}
+
+.career-races-table :global(.row-action) {
+  --action-size: var(--control-height);
+  vertical-align: middle;
+}
+
+.career-races-delete-action :global(.row-action) {
+  --icon-tool-hover: var(--color-danger);
+  --icon-tool-hover-bg: var(--color-danger-soft);
+}
+
+.career-race-cell-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.career-race-cell-title strong,
+.career-race-cell-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.career-race-cell-title strong {
+  font-weight: 600;
+}
+
+.career-race-cell-sub {
+  color: var(--color-text-muted);
+  font-size: var(--font-xs);
+}
+
+.career-races-missing {
+  color: var(--color-text-muted);
+}
+
+@container (max-width: 925px) {
+  .career-races-table {
+    --access-width: 60px;
+    --action-width: 38px;
+    --recorded-width: 86px;
+  }
+}
+
+@container (max-width: 640px) {
+  .career-races-table :global(.table-wrap.compact :is(th, td)) {
+    padding-inline: var(--space-1);
+    font-size: var(--font-xs);
+  }
+
+  .career-races-table {
+    --recorded-width: 64px;
+    --access-width: 52px;
+    --action-width: 34px;
+  }
+}
