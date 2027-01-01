@@ -24,6 +24,18 @@ describe('Umapyon webview detection', () => {
     expect(openLogin).toHaveBeenCalledWith('https://accounts.example', 'nonce');
   });
 
+  it('offers the settings screen only when Umapyon has one', () => {
+    const openSettings = vi.fn();
+    const olderBridge = { port: 42420, openLogin: vi.fn(), openExternal: vi.fn() };
+
+    window.__umapyonBridge = olderBridge;
+    expect(umapyonBridge()?.openSettings).toBeUndefined();
+
+    window.__umapyonBridge = { ...olderBridge, openSettings };
+    umapyonBridge()?.openSettings?.();
+    expect(openSettings).toHaveBeenCalledOnce();
+  });
+
   it('detects the webview but returns no bridge when its login members are missing', () => {
     window.__umapyonBridge = { port: '42420' };
 

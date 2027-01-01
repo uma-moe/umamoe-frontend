@@ -12,7 +12,7 @@
   import type { ClientConnectionState } from '@/services/client/client-types';
   import { theme, toggleTheme } from '@/stores/theme';
   import {
-    COMPANION_TABS,
+    companionTabs,
     connectionLabel,
     windowMenuItems,
     type CompanionTab
@@ -52,7 +52,7 @@
   let headerWidth = $state(0);
 
   const companionTabItems = $derived<TabItem[]>(
-    COMPANION_TABS.filter((tab) => tab.id !== 'races' || $recordsAccess).map((tab) => ({
+    companionTabs($recordsAccess).map((tab) => ({
       id: tab.id,
       label: tab.id === 'career' && headerWidth > 0 && headerWidth < 360 ? 'Career' : tab.label,
       href: tab.href,

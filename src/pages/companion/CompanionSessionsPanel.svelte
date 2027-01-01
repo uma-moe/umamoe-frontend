@@ -1,16 +1,10 @@
 <script lang="ts">
-  import { hideRecords, recheckRecordsAccess } from '@/services/auth/records-access';
   import { onMount } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import Spinner from '@/components/feedback/Spinner.svelte';
-  import { companionRepository, type CompanionSessionSummary } from './companion-repository';
-  import {
-    clearStoredCompanionSession,
-    readStoredCompanionSession,
-    type StoredCompanionSession
-  } from './companion-sessions';
+  import { ConnectedPcs, formatSessionTime } from './connected-pcs.svelte';
 
   interface Props {
     isSignedIn: boolean;
@@ -20,88 +14,11 @@
 
   let { isSignedIn, showOpenCompanionLink = false, onTokenChanged }: Props = $props();
 
-  const initialStoredSession = readStoredCompanionSession();
-
-  let sessions = $state<CompanionSessionSummary[]>([]);
-  let storedSession = $state<StoredCompanionSession | null>(initialStoredSession);
-  let loading = $state(false);
-  let loadError = $state('');
-  let actionError = $state('');
-  let busy = $state<Record<string, boolean>>({});
-
-  function formatDateTime(value: string | null): string {
-    if (!value) return 'Never used';
-    return new Intl.DateTimeFormat(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    }).format(new Date(value));
-  }
+  const pcs = new ConnectedPcs((token) => onTokenChanged?.(token));
 
   export async function refreshSessions(): Promise<void> {
-    if (!isSignedIn) {
-      sessions = [];
-      onTokenChanged?.(null);
-      return;
-    }
-    loading = true;
-    loadError = '';
-    try {
-      const list = await companionRepository.listSessions(false);
-      sessions = list;
-      const local = readStoredCompanionSession();
-      if (local && list.some((s) => s.session_id === local.sessionId && s.revoked_at === null)) {
-        storedSession = local;
-        onTokenChanged?.(local.token);
-      } else {
-        if (local) clearStoredCompanionSession();
-        storedSession = null;
-        onTokenChanged?.(null);
-      }
-    } catch (reason: unknown) {
-      loadError = reason instanceof Error ? reason.message : 'Could not load your connected PCs.';
-    } finally {
-      loading = false;
-    }
-  }
-
-  async function handleRevoke(sessionId: string): Promise<void> {
-    if (busy[`revoke:${sessionId}`]) return;
-    busy[`revoke:${sessionId}`] = true;
-    actionError = '';
-    try {
-      await companionRepository.revokeSession(sessionId);
-      if (storedSession?.sessionId === sessionId) {
-        clearStoredCompanionSession();
-        storedSession = null;
-        onTokenChanged?.(null);
-      }
-      await Promise.all([refreshSessions(), recheckRecordsAccess()]);
-    } catch (reason: unknown) {
-      actionError = reason instanceof Error ? reason.message : 'Could not remove this PC.';
-    } finally {
-      delete busy[`revoke:${sessionId}`];
-    }
-  }
-
-  async function handleRevokeAll(): Promise<void> {
-    if (busy['revoke-all']) return;
-    busy['revoke-all'] = true;
-    actionError = '';
-    try {
-      await companionRepository.revokeAllSessions();
-      hideRecords();
-      clearStoredCompanionSession();
-      storedSession = null;
-      onTokenChanged?.(null);
-      await refreshSessions();
-    } catch (reason: unknown) {
-      actionError = reason instanceof Error ? reason.message : 'Could not remove your PCs.';
-    } finally {
-      delete busy['revoke-all'];
-    }
+    if (isSignedIn) await pcs.refresh();
+    else pcs.clear();
   }
 
   onMount(() => {
@@ -109,10 +26,7 @@
   });
 
   $effect(() => {
-    if (!isSignedIn) {
-      sessions = [];
-      onTokenChanged?.(null);
-    }
+    if (!isSignedIn) pcs.clear();
   });
 </script>
 
@@ -139,12 +53,12 @@
           Open Companion
         </Button>
       {/if}
-      {#if isSignedIn && sessions.length > 0}
+      {#if isSignedIn && pcs.sessions.length > 0}
         <Button
           variant="danger"
           size="sm"
-          loading={busy['revoke-all']}
-          onclick={() => void handleRevokeAll()}
+          loading={pcs.busy.all}
+          onclick={() => void pcs.removeAll()}
         >
           Remove all
         </Button>
@@ -156,55 +70,55 @@
     <p class="cmp-sessions-muted">
       Sign in with your uma.moe account to see the PCs that upload for you.
     </p>
-  {:else if loading}
+  {:else if pcs.loading}
     <Spinner
       centered
       minHeight="96px"
       label="Loading connected PCs"
     />
   {:else}
-    {#if loadError}
+    {#if pcs.loadError}
       <Banner
         title="Could not load your PCs"
         tone="warning"
         reportable={false}
       >
-        {loadError}
+        {pcs.loadError}
       </Banner>
     {/if}
 
-    {#if actionError}
+    {#if pcs.actionError}
       <Banner
         title="Could not remove the PC"
         tone="danger"
         reportable={false}
       >
-        {actionError}
+        {pcs.actionError}
       </Banner>
     {/if}
 
-    {#if sessions.length > 0}
+    {#if pcs.sessions.length > 0}
       <div class="cmp-sessions-list">
-        {#each sessions as item (item.session_id)}
+        {#each pcs.sessions as item (item.session_id)}
           <div class="cmp-session-row">
             <div class="cmp-session-info">
               <div class="cmp-session-title">
                 <strong>{item.device_name}</strong>
                 <code>{item.token_prefix}</code>
-                {#if storedSession?.sessionId === item.session_id}
+                {#if pcs.storedSession?.sessionId === item.session_id}
                   <Badge tone="accent">Token of this browser</Badge>
                 {/if}
               </div>
               <small class="cmp-sessions-muted">
-                Last active: {formatDateTime(item.last_used_at)}, Created{' '}
-                {formatDateTime(item.created_at)}
+                Last active: {formatSessionTime(item.last_used_at)}, Created{' '}
+                {formatSessionTime(item.created_at)}
               </small>
             </div>
             <Button
               variant="danger"
               size="sm"
-              loading={busy[`revoke:${item.session_id}`]}
-              onclick={() => void handleRevoke(item.session_id)}
+              loading={pcs.busy[item.session_id]}
+              onclick={() => void pcs.remove(item.session_id)}
             >
               Remove
             </Button>

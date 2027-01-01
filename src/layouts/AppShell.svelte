@@ -134,6 +134,10 @@
 
   const currentRoute = $derived(routeDefinitionForPath(router.route.pathname));
   const isCompanion = $derived(router.route.pathname.startsWith('/companion'));
+  /** In Umapyon's window, sign-in shows without the site around it. */
+  const isUmapyonSignIn = $derived(
+    isUmapyonWebview() && /^\/(?:login|signin)(?:\/|$)/.test(router.route.pathname)
+  );
   const showCompanionRail = $derived(isCompanion || companionRailActive);
   const navigation = $derived(
     navigationForPath(
@@ -191,6 +195,8 @@
 
   onMount(() => {
     if (tourAudience() === 'new') void loadTour();
+    // The seasonal styles stay for the whole visit, so one page with this toggle would recolor Umapyon's Companion.
+    if (isUmapyonWebview()) return;
     void import('./christmas/ChristmasToggle.svelte')
       .then((module) => {
         ChristmasToggle = module.default;
@@ -324,6 +330,7 @@
   <div
     class="app-shell"
     data-companion={isCompanion ? '' : undefined}
+    data-umapyon-sign-in={isUmapyonSignIn ? '' : undefined}
   >
     {#if !showCompanionRail}
       <header
@@ -534,7 +541,7 @@
       bind:this={routeContent}
       class="route-content"
     >
-      {#if companionRailActive && !isCompanion}
+      {#if companionRailActive && !isCompanion && !isUmapyonSignIn}
         {#if CompanionShellHost}
           <CompanionShellHost bind:height={companionHeaderHeight} />
         {:else}
@@ -546,9 +553,11 @@
       {/if}
       <div
         class="route-view"
-        style:--utility-height={companionRailActive && !isCompanion && companionHeaderHeight
-          ? `${companionHeaderHeight}px`
-          : undefined}
+        style:--utility-height={isUmapyonSignIn
+          ? '0px'
+          : companionRailActive && !isCompanion && companionHeaderHeight
+            ? `${companionHeaderHeight}px`
+            : undefined}
         aria-busy={$pendingRoute !== null}
       >
         {@render children()}
