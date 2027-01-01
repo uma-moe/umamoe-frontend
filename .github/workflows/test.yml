@@ -19,9 +19,8 @@ concurrency:
 jobs:
   test:
     name: Type Check And Tests
-    # Tests run on our own server, so they use no paid GitHub minutes. Pull requests from forks run on
-    # GitHub, because the server must not run code from strangers. The server also enforces this itself.
-    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.BUILD_RUNNER || 'ubuntu-latest' }}
+    # GitHub's runners are free for public repositories. Our own server does not accept this job.
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -34,6 +33,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+          cache: npm
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
