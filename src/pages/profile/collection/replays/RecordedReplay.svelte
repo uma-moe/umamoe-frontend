@@ -4,15 +4,20 @@
   import Spinner from '@/components/feedback/Spinner.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import type { CharacterData } from '@/lib/game-data/characters';
+  import type { ParsedRaceCapture } from '@/lib/race/capture/race-capture-parser';
   import { runnerName } from '@/pages/competitive/race-analysis/race-character-display';
   import RecordError from '../../records/RecordError.svelte';
 
   let {
     characters,
-    shared
+    shared,
+    hideHeader = false,
+    onReady
   }: {
     characters: ReadonlyMap<number, CharacterData>;
     shared: { title: string; payload: unknown };
+    hideHeader?: boolean;
+    onReady?: (captures: ParsedRaceCapture[]) => void;
   } = $props();
 
   let attempt = $state(0);
@@ -42,6 +47,8 @@
     }
 
     await courses.resolveReplayCourses(captures);
+    signal.throwIfAborted();
+    onReady?.(captures);
     return { kind: 'ready' as const, viewer: viewer.default, captures };
   }
 
@@ -58,7 +65,9 @@
 </script>
 
 <section aria-label="Recorded replay">
-  <header><h1>{title}</h1></header>
+  {#if !hideHeader}
+    <header><h1>{title}</h1></header>
+  {/if}
   {#await request}
     <Spinner
       centered

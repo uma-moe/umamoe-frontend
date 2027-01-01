@@ -134,6 +134,88 @@ export interface ReplayListFilters {
   offset?: number;
 }
 
+export type CareerRaceVisibility = 'private' | 'unlisted' | 'public';
+
+export interface CareerRaceSetListFilters {
+  limit?: number;
+  offset?: number;
+}
+
+export interface CareerRaceSetSummary {
+  set_id: string;
+  account_id: string;
+  is_career_known: boolean;
+  region: GameRegion | string;
+  recorded_at: string;
+  signed: boolean;
+  replay_ids: string[];
+  turns: number[];
+  race_ids: number[];
+  ranks: number[];
+  visibility: CareerRaceVisibility;
+  redact_trainer: boolean;
+  packed: boolean;
+}
+
+export interface CareerRaceItem {
+  replay_id: string;
+  turn: number;
+  race_id: number;
+  rank: number;
+}
+
+export interface CareerRaceSetDetailResponse extends CareerRaceSetSummary {
+  races: CareerRaceItem[];
+}
+
+export interface CareerRaceDetailResponse {
+  set_id: string;
+  replay_id: string;
+  account_id: string;
+  region: GameRegion | string;
+  turn: number | null;
+  race_id: number | null;
+  rank: number | null;
+  visibility: CareerRaceVisibility;
+  redact_trainer: boolean;
+  recorded_at: string;
+  sim_status?: string;
+  sim_engine_build?: string;
+  payload?: unknown;
+}
+
+export type UpdateCareerRaceShareRequest = {
+  visibility: CareerRaceVisibility;
+  redact_trainer?: boolean;
+};
+
+export interface CareerRaceShareResponse {
+  set_id: string;
+  visibility: CareerRaceVisibility;
+  redact_trainer: boolean;
+}
+
+export interface DeleteCareerRaceSetResponse {
+  deleted: boolean;
+  set_id: string;
+}
+
+export interface PublicCareerRaceShareResponse {
+  set_id: string;
+  replay_id: string;
+  account_id: string | null;
+  region: GameRegion | string;
+  turn: number | null;
+  race_id: number | null;
+  rank: number | null;
+  visibility: CareerRaceVisibility;
+  redact_trainer: boolean;
+  recorded_at: string;
+  sim_status?: string;
+  is_owner: boolean;
+  payload?: unknown;
+}
+
 export interface AnalyticsRollupEntry {
   scenario_id: number;
   run_mode: 'manual' | 'independent';
@@ -208,6 +290,7 @@ export interface CompanionExportBundle {
   gacha_pulls: unknown[];
   training_runs: TrainingRunRow[];
   race_replays: RaceReplayRow[];
+  career_race_sets?: CareerRaceSetSummary[];
   event_records: unknown[];
   analytics_rollup: unknown[];
   automation_attested: boolean;
@@ -400,6 +483,69 @@ export const companionRepository = {
     appHttp.request<{ deleted: boolean; replay_id: string }>(
       `/api/v4/companion/replays/${enc(accountId)}/${enc(replayId)}`,
       { method: 'DELETE' }
+    ),
+
+  listCareerRaceSets: (
+    accountId: string,
+    filters: CareerRaceSetListFilters = {},
+    signal?: AbortSignal
+  ) =>
+    appHttp.request<CareerRaceSetSummary[]>(`/api/v4/companion/career-races/${enc(accountId)}`, {
+      cache: 'no-store',
+      query: {
+        limit: filters.limit,
+        offset: filters.offset
+      },
+      signal
+    }),
+
+  getCareerRaceSet: (accountId: string, setId: string, signal?: AbortSignal) =>
+    appHttp.request<CareerRaceSetDetailResponse>(
+      `/api/v4/companion/career-races/${enc(accountId)}/${enc(setId)}`,
+      { cache: 'no-store', signal }
+    ),
+
+  getCareerRace: (
+    accountId: string,
+    setId: string,
+    replayId: string,
+    includePayload = true,
+    signal?: AbortSignal
+  ) =>
+    appHttp.request<CareerRaceDetailResponse>(
+      `/api/v4/companion/career-races/${enc(accountId)}/${enc(setId)}/${enc(replayId)}`,
+      {
+        cache: 'no-store',
+        query: { include_payload: includePayload },
+        signal
+      }
+    ),
+
+  updateCareerRaceShare: (accountId: string, setId: string, body: UpdateCareerRaceShareRequest) =>
+    appHttp.request<CareerRaceShareResponse>(
+      `/api/v4/companion/career-races/${enc(accountId)}/${enc(setId)}/share`,
+      { method: 'PATCH', body, cache: 'no-store' }
+    ),
+
+  deleteCareerRaceSet: (accountId: string, setId: string) =>
+    appHttp.request<DeleteCareerRaceSetResponse>(
+      `/api/v4/companion/career-races/${enc(accountId)}/${enc(setId)}`,
+      { method: 'DELETE' }
+    ),
+
+  getSharedCareerRace: (
+    setId: string,
+    replayId: string,
+    includePayload = true,
+    signal?: AbortSignal
+  ) =>
+    appHttp.request<PublicCareerRaceShareResponse>(
+      `/api/v4/companion/shares/career-races/${enc(setId)}/${enc(replayId)}`,
+      {
+        cache: 'no-store',
+        query: { include_payload: includePayload },
+        signal
+      }
     ),
 
   getAttestation: (accountId: string) =>

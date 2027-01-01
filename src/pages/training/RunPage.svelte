@@ -17,7 +17,7 @@
   import { comparisonPath, finalStats, loadCatalog, logKey } from './logs/log-repository';
   import { effectiveSp, finalSkillIds } from './report/effective-sp';
   import RunSharing from './RunSharing.svelte';
-  import RunAnalysisView from './RunAnalysisView.svelte';
+  import RunDetailContent from './RunDetailContent.svelte';
 
   type Target =
     { kind: 'shared'; shareId: string } | { kind: 'owner'; accountId: string; runId: string };
@@ -185,14 +185,14 @@
                 />
               {/if}
             </div>
-            <RunAnalysisView
-              fullReport
+            <RunDetailContent
               training={result.training}
               {run}
+              {ownerAccount}
+              {isOwner}
               characters={result.characters}
               skills={result.skills}
               supportCards={result.supportCards}
-              sharedView={!isOwner}
             />
           {/key}
         {/if}

@@ -31,6 +31,7 @@ const SAFE_RETURN_PATHS = new Set([
 export function safeAuthReturnTo(raw: string | null): string | null {
   if (!raw) return null;
   if (/^\/replays\/[a-zA-Z0-9_-]{1,128}$/.test(raw)) return raw;
+  if (/^\/shares\/career-races\/[a-zA-Z0-9_-]{1,128}\/[a-zA-Z0-9_-]{1,128}$/.test(raw)) return raw;
   if (/^\/logs\/(cm|loh)\/\d{1,20}\/[1-9]\d{0,9}$/.test(raw)) return raw;
   if (
     /^\/profile\/\d+\/(?:cm|loh|events|achievements|titles|missions|collection|supports|scouts|runs|replays|run\/[\w.-]+)$/.test(

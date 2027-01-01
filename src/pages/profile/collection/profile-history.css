@@ -31,6 +31,18 @@
   color: var(--color-accent);
   background: var(--color-accent-soft);
 }
+.replay-view {
+  --segmented-compact-height: var(--control-height);
+  flex: none;
+}
+@container (max-width: 620px) {
+  .replay-view :global(.label-full) {
+    display: none;
+  }
+  .replay-view :global(.label-short) {
+    display: inline;
+  }
+}
 .history-search {
   min-width: 0;
   flex: 1;
@@ -72,7 +84,7 @@
 }
 @container (max-width: 560px) {
   .toolbar.replay-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .toolbar h2,
   .toolbar :global(.ui-button[aria-controls='scenario-totals'] span) {

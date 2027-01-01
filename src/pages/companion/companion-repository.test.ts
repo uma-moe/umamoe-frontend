@@ -141,4 +141,60 @@ describe('companionRepository', () => {
       method: 'DELETE'
     });
   });
+
+  it('calls all six career race endpoints with strict paths, query params, and bodies', async () => {
+    const { companionRepository } = await import('./companion-repository');
+    const signal = new AbortController().signal;
+
+    await companionRepository.listCareerRaceSets('123456', { limit: 25, offset: 50 }, signal);
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/career-races/123456', {
+      cache: 'no-store',
+      query: { limit: 25, offset: 50 },
+      signal
+    });
+
+    await companionRepository.getCareerRaceSet('123456', 'set-1', signal);
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/career-races/123456/set-1', {
+      cache: 'no-store',
+      signal
+    });
+
+    await companionRepository.getCareerRace('123456', 'set-1', 'replay-1', true, signal);
+    expect(request).toHaveBeenLastCalledWith(
+      '/api/v4/companion/career-races/123456/set-1/replay-1',
+      {
+        cache: 'no-store',
+        query: { include_payload: true },
+        signal
+      }
+    );
+
+    await companionRepository.updateCareerRaceShare('123456', 'set-1', {
+      visibility: 'public',
+      redact_trainer: true
+    });
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/career-races/123456/set-1/share', {
+      method: 'PATCH',
+      body: {
+        visibility: 'public',
+        redact_trainer: true
+      },
+      cache: 'no-store'
+    });
+
+    await companionRepository.deleteCareerRaceSet('123456', 'set-1');
+    expect(request).toHaveBeenLastCalledWith('/api/v4/companion/career-races/123456/set-1', {
+      method: 'DELETE'
+    });
+
+    await companionRepository.getSharedCareerRace('set-1', 'replay-1', true, signal);
+    expect(request).toHaveBeenLastCalledWith(
+      '/api/v4/companion/shares/career-races/set-1/replay-1',
+      {
+        cache: 'no-store',
+        query: { include_payload: true },
+        signal
+      }
+    );
+  });
 });

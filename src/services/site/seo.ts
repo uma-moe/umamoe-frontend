@@ -16,6 +16,8 @@ export const canonicalUrl = (path: string) => `https://uma.moe${path.replace(/\/
 function defaultDescription(path: string): string {
   if (path.startsWith('/run/') || path.startsWith('/training/runs/'))
     return 'View a shared Uma Musume training run.';
+  if (path.startsWith('/shares/career-races/'))
+    return 'View a shared Uma Musume career race replay.';
   if (path.startsWith('/profile/'))
     return 'View an Uma Musume Global trainer profile, inheritance characters, rankings, and fan history.';
   if (path.startsWith('/circles/'))
@@ -30,7 +32,7 @@ export function metadataForPath(path: string): SeoPage {
       title: `${route?.title ?? 'uma.moe'} | uma.moe`,
       description: defaultDescription(path),
       index:
-        !/^\/(signin|settings|login|veterans|ui|ui-lab|activity|logs|training|run|rankings\/(runs|achievements))(\/|$)/.test(
+        !/^\/(signin|settings|login|veterans|ui|ui-lab|activity|logs|training|run|replays|shares|rankings\/(runs|achievements))(\/|$)/.test(
           path
         ) &&
         !/^\/profile\/[^/]+\/(achievements|titles|missions|cm|loh|events|collection|supports|scouts|runs|run\/[^/]+|replays)$/.test(
