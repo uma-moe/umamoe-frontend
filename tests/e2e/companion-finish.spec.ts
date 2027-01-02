@@ -122,6 +122,11 @@ test('the header estimates the rank after the buys planned in each mode', async 
   await expect(estimate).not.toHaveText(initialScore);
   await expect(pointsToNext).not.toHaveText(initialPoints);
 
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(estimate).toHaveText(initialScore);
+
   await page.getByRole('radio', { name: 'Ace / TT', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Recommended Build' })).toBeVisible();
   await expect(estimate).toBeVisible();
+  await expect(estimate).not.toHaveText(initialScore);
 });
