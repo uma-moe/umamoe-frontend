@@ -3,6 +3,7 @@ import type { SkillData } from '@/lib/game-data/skills/skills';
 import { generationChancePct } from '@/lib/lineage/loop/loop-guide-data';
 import { normalizeLoopSkillName } from '@/lib/lineage/loop/loop-skills-data';
 import type { LoopSkillRarity } from '@/lib/lineage/loop/loop-types';
+import { offerPurchases } from '@/pages/simulator/setup/build/skill-offers';
 import { careerPacketLineage, type LiveCareerPacketPayload } from '../companion-live-state';
 import type { CareerSkillBadgeData, CareerSkillHintData } from './career-helper';
 import { discountedSkillCost } from './career-planner';
@@ -30,8 +31,6 @@ export interface ParentSkillBuyCandidate {
   baseCost: number;
   spCost: number;
   totalCostWithPrereq: number;
-  requiresSkillId: number | null;
-  requiresSkillName: string | null;
   upgradesOwnedTier: ParentBuyTier | null;
   bucket: ParentBuyBucket;
   tierTag?: string;
@@ -109,7 +108,9 @@ export function classifySkillSparkTier(params: {
     rarity === 6 ||
     skillData?.rarity === 2 ||
     skillData?.rarity === 6 ||
-    (skillId >= 200000 &&
+    // Some plain white skills have IDs ending in 1 too, so guess only without catalog data.
+    (!skillData &&
+      skillId >= 200000 &&
       skillId < 300000 &&
       skillId % 10 === 1 &&
       !trimmed.endsWith('○') &&
@@ -295,6 +296,55 @@ export function planParentSkillBuys(params: {
     }
   }
 
+  const pricedOffers = offerPurchases(
+    [...hintById.values()].map((hint) => ({ skillId: hint.skillId, hint: hint.hintLevel })),
+    [...ownedIds],
+    new Map(skillsCatalog),
+    hasFastLearner
+  ).priced;
+  const pricedById = new Map(pricedOffers.map((offer) => [offer.skillId, offer]));
+
+  /** What one listed skill adds to the bill, and the listed skill it has to be bought with. */
+  const purchaseStep = (hint: CareerSkillHintData): { cost: number; requires?: number } => {
+    const priced = pricedById.get(hint.skillId);
+    if (priced) {
+      const { buildsOn } = priced;
+      const requires = buildsOn && !buildsOn.owned ? buildsOn.skill.skill_id : undefined;
+      return { cost: priced.cost, requires };
+    }
+
+    const cat = skillsCatalog?.get(hint.skillId);
+    const { tier } = classifySkillSparkTier({
+      skillId: hint.skillId,
+      name: hint.name,
+      rarity: hint.rarity,
+      skillData: cat
+    });
+    const cost = discountedSkillCost(
+      defaultBaseCostForTier(tier, cat),
+      hint.hintLevel,
+      hasFastLearner
+    );
+    const sparkKey = sparkKeyForSkill(hint.skillId, hint.name, skillsCatalog);
+    if (tier === 'white' || ownedBestByKey.has(sparkKey)) return { cost };
+
+    const lowerHint = hintGroupLower.get(sparkKey);
+    if (lowerHint) return { cost, requires: lowerHint.skillId };
+    return { cost: cost + discountedSkillCost(160, 0, hasFastLearner) };
+  };
+
+  const purchaseChain = (skillId: number): Array<{ skillId: number; cost: number }> => {
+    const chain: Array<{ skillId: number; cost: number }> = [];
+    let hint = hintById.get(skillId);
+    while (hint) {
+      const step = purchaseStep(hint);
+      chain.push({ skillId: hint.skillId, cost: step.cost });
+      hint = step.requires === undefined ? undefined : hintById.get(step.requires);
+    }
+
+    return chain;
+  };
+
   const rawCandidates: ParentSkillBuyCandidate[] = [];
   for (const hint of hintById.values()) {
     const cat = skillsCatalog?.get(hint.skillId);
@@ -314,27 +364,10 @@ export function planParentSkillBuys(params: {
     const baseCost = defaultBaseCostForTier(tier, cat);
     const spCost = discountedSkillCost(baseCost, hint.hintLevel, hasFastLearner);
 
-    let requiresSkillId: number | null = null;
-    let requiresSkillName: string | null = null;
-    let totalCostWithPrereq = spCost;
-
-    if (tier !== 'white' && !owned) {
-      const lowerHint = hintGroupLower.get(sparkKey);
-      if (lowerHint && lowerHint.skillId !== hint.skillId) {
-        const lowerCat = skillsCatalog?.get(lowerHint.skillId);
-        const lowerCost = discountedSkillCost(
-          defaultBaseCostForTier('white', lowerCat),
-          lowerHint.hintLevel,
-          hasFastLearner
-        );
-        requiresSkillId = lowerHint.skillId;
-        requiresSkillName = lowerHint.name;
-        totalCostWithPrereq = spCost + lowerCost;
-      } else {
-        const bundledBase = discountedSkillCost(160, 0, hasFastLearner);
-        totalCostWithPrereq = spCost + bundledBase;
-      }
-    }
+    const totalCostWithPrereq = purchaseChain(hint.skillId).reduce(
+      (sum, step) => sum + step.cost,
+      0
+    );
 
     const lineageCount = Math.max(0, Math.min(6, Math.trunc(lineageCounts?.get(sparkKey) ?? 0)));
     const baseChancePct = computeParentSparkChancePct(tier, 0, isPlusVariant);
@@ -363,8 +396,6 @@ export function planParentSkillBuys(params: {
       baseCost,
       spCost,
       totalCostWithPrereq,
-      requiresSkillId,
-      requiresSkillName,
       upgradesOwnedTier: owned?.tier ?? null,
       bucket,
       tierTag: bucketInfo?.tierTag,
@@ -406,16 +437,11 @@ export function planParentSkillBuys(params: {
 
   for (const cand of rawCandidates) {
     if (!cand.locked) continue;
-    if (cand.requiresSkillId !== null && !selectedIds.has(cand.requiresSkillId)) {
-      const req = rawCandidates.find((r) => r.skillId === cand.requiresSkillId);
-      if (req) {
-        selectedIds.add(req.skillId);
-        spentSp += req.spCost;
-      }
-    }
-    if (!selectedIds.has(cand.skillId)) {
-      selectedIds.add(cand.skillId);
-      spentSp += cand.requiresSkillId !== null ? cand.spCost : cand.totalCostWithPrereq;
+    for (const step of purchaseChain(cand.skillId)) {
+      if (selectedIds.has(step.skillId)) continue;
+
+      selectedIds.add(step.skillId);
+      spentSp += step.cost;
     }
   }
 
@@ -431,22 +457,10 @@ export function planParentSkillBuys(params: {
       if (cand.skipped || cand.bucket === 'avoid') continue;
       const weight = bucketWeight[cand.bucket] + (cand.isKey ? 3 : 0);
       const value = Math.max(0.1, cand.marginalChancePct * weight);
-      if (cand.requiresSkillId !== null) {
-        const req = group.find((r) => r.skillId === cand.requiresSkillId);
-        if (req && !req.skipped) {
-          options.push({
-            skillIds: [req.skillId, cand.skillId],
-            cost: req.spCost + cand.spCost,
-            value
-          });
-        }
-      } else {
-        options.push({
-          skillIds: [cand.skillId],
-          cost: cand.totalCostWithPrereq,
-          value
-        });
-      }
+      const skillIds = purchaseChain(cand.skillId).map((step) => step.skillId);
+      if (skillIds.some((skillId) => skippedSkillIds.has(skillId))) continue;
+
+      options.push({ skillIds, cost: cand.totalCostWithPrereq, value });
     }
     if (options.length > 0) {
       familyGroups.push(options);

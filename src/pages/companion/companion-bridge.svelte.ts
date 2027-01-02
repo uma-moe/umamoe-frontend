@@ -1512,6 +1512,7 @@ export class CompanionBridgeSession {
           this.liveTurn?.scenario_id ||
           this.livePacket?.scenario_id ||
           1,
+        talent_level: phasePayload.talent_level,
         skill_points: phasePayload.skill_points,
         stats: phasePayload.stats ? [...phasePayload.stats] : null,
         aptitudes: phasePayload.aptitudes,

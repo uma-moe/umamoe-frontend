@@ -8,12 +8,21 @@ import { readTraineeLevel } from '@/lib/game-data/cards/trainee-upgrades';
 import { supersededByOwned, whiteHintSiblings } from '@/lib/game-data/skills/skill-groups';
 import { skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import { isBuyableOfferSkill } from '@/pages/simulator/setup/build/skill-offers';
-import type { LiveCareerPacketPayload } from '../companion-live-state';
+import type { LiveCareerPacketPayload, LiveSkillShopOverlay } from '../companion-live-state';
 import type { CareerSkillHintData } from './career-helper';
 
-export function careerPotentialLevel(packet: LiveCareerPacketPayload | null): number {
+/** An Independent Training result sends no career packet until she buys a skill, only the skill shop. */
+export function careerPotentialLevel({
+  packet,
+  skillShop
+}: {
+  packet: LiveCareerPacketPayload | null;
+  skillShop: LiveSkillShopOverlay | null;
+}): number {
   return (
-    readTraineeLevel(packet?.career_static?.chara_info?.talent_level) ?? STARTING_POTENTIAL_LEVEL
+    readTraineeLevel(packet?.career_static?.chara_info?.talent_level) ??
+    skillShop?.talent_level ??
+    STARTING_POTENTIAL_LEVEL
   );
 }
 

@@ -74,6 +74,55 @@ describe('career-end-planner', () => {
     );
   });
 
+  describe('prices a skill with the lower ranks it needs', () => {
+    const catalog = new Map(
+      [
+        { skill_id: 201571, name: 'Triple 7s', rarity: 1, icon: '', baseCost: 160 },
+        { skill_id: 202061, name: 'Best in Japan', rarity: 2, icon: '', baseCost: 360 },
+        { skill_id: 200194, name: 'Fall Frenzy', rarity: 2, icon: '', baseCost: 130 },
+        { skill_id: 200191, name: 'Fall Runner ◎', rarity: 1, icon: '', baseCost: 110 },
+        { skill_id: 200192, name: 'Fall Runner ○', rarity: 1, icon: '', baseCost: 90 }
+      ].map((skill) => [skill.skill_id, skill])
+    );
+
+    function plan(skillIds: number[], spBudget: number, lockedSkillIds?: Set<number>) {
+      return planParentSkillBuys({
+        spBudget,
+        hasFastLearner: false,
+        learnedSkills: [],
+        skillHints: skillIds.map((skillId) => {
+          const { name, rarity } = catalog.get(skillId)!;
+          return { skillId, name, hintLevel: 0, rarity: rarity === 2 ? 'gold' : 'normal' };
+        }),
+        skillsCatalog: catalog,
+        activePreset: DUMMY_SPARK_PRESETS.find((preset) => preset.group === 'general')!,
+        lockedSkillIds
+      });
+    }
+
+    it('keeps a plain white skill white when its ID ends in 1', () => {
+      const result = plan([201571], 160);
+
+      expect(result.candidates[0]).toMatchObject({ tier: 'white', recommended: true });
+      expect(result.spentSp).toBe(160);
+    });
+
+    it('adds nothing to a gold skill without a white rank', () => {
+      expect(plan([202061], 400).spentSp).toBe(360);
+    });
+
+    it('includes the ◎ rank between a gold and its ○ skill', () => {
+      const tooLittle = plan([200194, 200192], 329);
+      const enough = plan([200194, 200192], 330);
+      const locked = plan([200194, 200191, 200192], 330, new Set([200194]));
+
+      expect(tooLittle.candidates.find((c) => c.skillId === 200194)?.recommended).toBe(false);
+      expect(enough.candidates.find((c) => c.skillId === 200194)?.recommended).toBe(true);
+      expect(enough.spentSp).toBe(330);
+      expect(locked.spentSp).toBe(330);
+    });
+  });
+
   it('treats an owned evolved skill as its gold skill and does not buy the family again', () => {
     const skillsCatalog = new Map(DEMO_FINISH_SKILL_CATALOG);
     skillsCatalog.set(110001211, {

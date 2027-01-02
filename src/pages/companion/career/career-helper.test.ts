@@ -3212,6 +3212,32 @@ describe('skills she can buy without a hint', () => {
     expect(listed(buildModel({})).map((skill) => skill.skillId)).toEqual([200342, 201062]);
   });
 
+  it('reads the potential level from the skill shop when there is no career packet', () => {
+    const catalog = makeTestCatalog();
+    const model = buildLiveCareerViewModel({
+      turn: null,
+      packet: null,
+      skillShopOverlay: {
+        turn: 78,
+        card_id: 100601,
+        scenario_id: 5,
+        talent_level: 2,
+        skill_points: 1000,
+        stats: [1000, 800, 900, 500, 700],
+        aptitudes: null,
+        skills: [],
+        skill_tips: []
+      },
+      catalog: {
+        ...catalog,
+        skills: new Map(innateSkills.map((skill) => [skill.skill_id, skill])),
+        potentialSkills
+      }
+    })!;
+
+    expect(listed(model).map((skill) => skill.skillId)).toEqual([200342, 201062, 200222]);
+  });
+
   it('leaves a hinted skill in the hint list only', () => {
     const model = buildModel({ talentLevel: 1, hint: { skill_id: 201062, level: 3 } });
 

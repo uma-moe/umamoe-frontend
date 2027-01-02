@@ -3465,7 +3465,7 @@ export function buildLiveCareerViewModel(params: {
   const unhintedSkills = catalog.potentialSkills
     ? findUnhintedSkills({
         cardId,
-        potentialLevel: careerPotentialLevel(packet),
+        potentialLevel: careerPotentialLevel({ packet, skillShop: activeShopOverlay }),
         potentialSkills: catalog.potentialSkills,
         learnedSkillIds: learnedSkills.map((skill) => skill.skillId),
         skillHints,
