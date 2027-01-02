@@ -11,6 +11,10 @@ export interface AuthLoginResponse {
   state: string;
 }
 
+export interface LoopbackExchangeResponse {
+  token: string;
+}
+
 export interface LinkedAccount {
   id: number;
   account_id: string;
