@@ -103,6 +103,30 @@ describe('career-end-planner', () => {
     expect(plan.beforeExpectedNeeded).toBeGreaterThan(0);
   });
 
+  it.each([
+    ['with catalog data', true],
+    ['without catalog data', false]
+  ])('lists a ○ skill when she owns its × version, %s', (_, hasCatalog) => {
+    const white = { rarity: 1, icon: '', baseCost: 90 };
+    const skillsCatalog = new Map([
+      [200012, { ...white, skill_id: 200012, name: 'Right-Handed ○' }],
+      [200013, { ...white, skill_id: 200013, name: 'Right-Handed ×' }]
+    ]);
+
+    const plan = planParentSkillBuys({
+      spBudget: 500,
+      hasFastLearner: false,
+      learnedSkills: [{ skillId: 200013, name: 'Right-Handed ×', level: 1, rarity: 'normal' }],
+      skillHints: [{ skillId: 200012, name: 'Right-Handed ○', hintLevel: 1, rarity: 'normal' }],
+      skillsCatalog: hasCatalog ? skillsCatalog : undefined,
+      activePreset: DUMMY_SPARK_PRESETS.find((preset) => preset.id === 'loop-pace')!
+    });
+
+    expect(plan.candidates).toMatchObject([
+      { skillId: 200012, upgradesOwnedTier: null, recommended: true }
+    ]);
+  });
+
   it('evaluates a spark roll across multiple skill lists to highlight cross-preset parent usefulness', () => {
     const roll = decodeFactorRoll(
       DEMO_SPARK_FACTORS_REROLL2,
