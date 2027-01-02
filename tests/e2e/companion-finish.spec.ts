@@ -107,3 +107,21 @@ test('a short finish window scrolls all the way to the last skill', async ({ pag
   await expect(last).toBeInViewport({ ratio: 1 });
   await expect(page.locator('[data-companion-stage]')).toHaveAttribute('data-scale', '1');
 });
+
+test('the header estimates the rank after the buys planned in each mode', async ({ page }) => {
+  await openFinish(page);
+  const estimate = page.getByTitle('Estimated rank after the planned buys').locator('strong');
+  const pointsToNext = page.getByTestId('points-to-next-rank');
+  const initialScore = await estimate.innerText();
+  const initialPoints = await pointsToNext.innerText();
+
+  const planned = page.locator('.buy-table tbody tr.is-picked .col-skill').first();
+  await planned.click();
+  await page.locator('.buy-table tbody tr', { hasText: 'Locked' }).locator('.col-skill').click();
+  await expect(page.locator('.buy-table .sk-tag', { hasText: 'Dropped' })).toHaveCount(1);
+  await expect(estimate).not.toHaveText(initialScore);
+  await expect(pointsToNext).not.toHaveText(initialPoints);
+
+  await page.getByRole('radio', { name: 'Ace / TT', exact: true }).click();
+  await expect(estimate).toBeVisible();
+});

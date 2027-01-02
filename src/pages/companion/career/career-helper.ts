@@ -117,9 +117,8 @@ import {
   computeBaseStatRating,
   computeCareerEndingBonusEstimate,
   computeScenarioAdvisories,
-  estimateBaseSkillRating,
+  estimateSkillRating,
   judgeLiveRunPace,
-  skillAptitudeAssessment,
   type CareerAdvisory,
   type CareerEndingBonusEstimate,
   type CareerStatBarData
@@ -3901,12 +3900,13 @@ export function buildLiveCareerViewModel(params: {
     }
     const resolved = resolveEncodedSkill(skillsMap, sk.skillId);
     const skillData = resolved.skill ?? catalog.skills.get(sk.skillId);
-    const baseRating =
-      skillData?.gradeValue !== undefined && skillData.gradeValue !== 0
-        ? skillData.gradeValue
-        : estimateBaseSkillRating(sk.rarity, sk.name);
-    const { multiplier } = skillAptitudeAssessment(skillData, rawAptitudes);
-    return sum + Math.round(baseRating * multiplier);
+    const { ratingPoints } = estimateSkillRating({
+      rarity: sk.rarity,
+      name: sk.name,
+      skillData,
+      aptitudes: rawAptitudes
+    });
+    return sum + ratingPoints;
   }, 0);
   const computedTotalRating = computeBaseStatRating(stats) + computedLearnedSkillScore;
   const ratingFloor =

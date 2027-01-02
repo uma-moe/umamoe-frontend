@@ -2470,7 +2470,6 @@
 
     <CareerEndSkillBuyView
       {career}
-      plan={effectiveSpPlan ?? spPlan}
       ratingFloor={career.ratingFloor}
       stats={career.stats}
       rawAptitudes={career.rawAptitudes}
