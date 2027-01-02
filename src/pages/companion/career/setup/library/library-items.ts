@@ -105,6 +105,21 @@ function availableCopyName(name: string, careers: readonly SetupUmaRecord[]): st
   return candidate;
 }
 
+/** Ensures an imported item's name does not collide with an existing saved item of the same kind. */
+export function uniqueImportName(name: string, existingNames: Iterable<string>): string {
+  const trimmed = name.trim().slice(0, CAREER_PLAN_NAME_MAX_LENGTH) || 'Imported';
+  const taken = new Set(existingNames);
+  if (!taken.has(trimmed)) return trimmed;
+
+  let index = 2;
+  let candidate = '';
+  do {
+    const suffix = ` (${index++})`;
+    candidate = trimmed.slice(0, CAREER_PLAN_NAME_MAX_LENGTH - suffix.length).trimEnd() + suffix;
+  } while (taken.has(candidate));
+  return candidate;
+}
+
 export function duplicateCareer(
   plan: SetupUmaRecord,
   careers: readonly SetupUmaRecord[]

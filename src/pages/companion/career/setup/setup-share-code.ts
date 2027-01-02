@@ -141,7 +141,7 @@ function encodeUtf8ToBase64Url(text: string): string {
 }
 
 function decodeBase64UrlToUtf8(payload: string): string {
-  const cleaned = payload.trim().replace(/-/g, '+').replace(/_/g, '/');
+  const cleaned = payload.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
   if (cleaned.length === 0 || cleaned.length % 4 === 1) {
     throw new Error('Invalid setup code payload.');
   }
@@ -152,7 +152,7 @@ function decodeBase64UrlToUtf8(payload: string): string {
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new TextDecoder().decode(bytes);
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 }
 
 function clampString(raw: unknown, maxLength: number): string {
@@ -488,7 +488,6 @@ export function decodeSetupShareCode(
   rawCode: string,
   options?: {
     programs?: ReadonlyMap<number, RaceProgramEntry> | null;
-    defaultRegion?: GameRegion;
   }
 ): LibraryItem {
   const trimmed = rawCode.trim();
@@ -500,7 +499,28 @@ export function decodeSetupShareCode(
   }
 
   if (trimmed.startsWith(SPARK_PRESET_CODE_PREFIX)) {
-    return { kind: 'skills', record: decodeSkillListShareCode(trimmed) };
+    const cleaned = `${SPARK_PRESET_CODE_PREFIX}${trimmed
+      .slice(SPARK_PRESET_CODE_PREFIX.length)
+      .replace(/\s+/g, '')}`;
+    const decoded = decodeSkillListShareCode(cleaned);
+    const seen = new Set<number>();
+    const core = sanitizeIdList(decoded.core, seen);
+    const bonus = sanitizeIdList(decoded.bonus, seen);
+    const block = sanitizeIdList(decoded.block, seen);
+    if (!core.length && !bonus.length && !block.length) {
+      throw new Error('Skill list code has no skills.');
+    }
+    return {
+      kind: 'skills',
+      record: {
+        ...decoded,
+        id: createSetupId('skills'),
+        name: clampString(decoded.name, CAREER_PLAN_NAME_MAX_LENGTH) || 'Imported Skill List',
+        core,
+        bonus,
+        block
+      }
+    };
   }
 
   if (!trimmed.startsWith(SETUP_SHARE_CODE_PREFIX)) {
@@ -520,10 +540,8 @@ export function decodeSetupShareCode(
 
   const obj = parsed as Record<string, unknown>;
   const now = new Date().toISOString();
-  const region: GameRegion =
-    obj.r === 'jp' || obj.r === 'global'
-      ? normalizeRegion(obj.r)
-      : (options?.defaultRegion ?? 'global');
+  // Encoder omits `r` for global and writes `r: 'jp'` for JP.
+  const region: GameRegion = obj.r === 'jp' ? normalizeRegion('jp') : 'global';
 
   switch (obj.t) {
     case 'd': {

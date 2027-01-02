@@ -290,5 +290,49 @@ describe('setup-share-code', () => {
         `UMASETUP1.${btoa(JSON.stringify({ t: 'd', n: 'Empty', d: { s: [] } }))}`
       )
     ).toThrow();
+    expect(() => decodeSetupShareCode('UMASETUP1.' + 'A'.repeat(20_000))).toThrow();
+    expect(() => decodeSetupShareCode('UMAMOE1.e30')).toThrow();
+  });
+
+  it('handles Unicode names, line-wrapped codes, and preserves global region', () => {
+    const slots = createEmptyDeckSlots();
+    slots[0]!.supportCardId = 30028;
+    const deck: SetupDeckRecord = {
+      id: 'deck-jp-text',
+      name: 'マイル編成 🏇',
+      region: 'global',
+      slots,
+      note: '日本語メモ',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    };
+
+    const code = encodeSetupShareCode({ kind: 'decks', record: deck });
+    const wrapped = code.slice(0, 24) + '\n  ' + code.slice(24, 48) + '\r\n' + code.slice(48);
+    const decoded = decodeSetupShareCode(wrapped);
+    expect(decoded.kind).toBe('decks');
+    if (decoded.kind !== 'decks') throw new Error('expected deck');
+    expect(decoded.record.name).toBe('マイル編成 🏇');
+    expect(decoded.record.note).toBe('日本語メモ');
+    expect(decoded.record.region).toBe('global');
+  });
+
+  it('decodes UMASETUP1 skill lists and clamps overlong UMAMOE1 names', () => {
+    const skillPayload = btoa(
+      JSON.stringify({ t: 's', n: 'Mile Pace', sk: { c: [200332], b: [200352], ds: ['mile'] } })
+    );
+    const decoded = decodeSetupShareCode(`${SETUP_SHARE_CODE_PREFIX}${skillPayload}`);
+    expect(decoded.kind).toBe('skills');
+    if (decoded.kind !== 'skills') throw new Error('expected skills');
+    expect(decoded.record.core).toEqual([200332]);
+    expect(decoded.record.distances).toEqual(['mile']);
+
+    const longName = 'A'.repeat(100);
+    const umamoe = `${SPARK_PRESET_CODE_PREFIX}${btoa(
+      JSON.stringify({ n: longName, s: [200332], i: [], a: [] })
+    )}`;
+    const clamped = decodeSetupShareCode(umamoe);
+    expect(clamped.kind).toBe('skills');
+    if (clamped.kind !== 'skills') throw new Error('expected skills');
+    expect(clamped.record.name).toHaveLength(64);
   });
 });

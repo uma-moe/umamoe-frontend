@@ -1,29 +1,29 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Badge from '@/components/Badge.svelte';
   import Button from '@/components/controls/Button.svelte';
   import Dialog from '@/components/overlays/Dialog.svelte';
   import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
-  import type { GameRegion } from '../../../companion-live-state';
   import { decodeSetupShareCode } from '../setup-share-code';
   import { categories, itemName, itemSummary, type LibraryItem } from './library-items';
 
   interface Props {
     programs?: ReadonlyMap<number, RaceProgramEntry> | null;
-    defaultRegion: GameRegion;
     characterName: (id: number) => string;
     onImport: (item: LibraryItem) => void;
     onClose: () => void;
   }
 
-  let { programs = null, defaultRegion, characterName, onImport, onClose }: Props = $props();
+  let { programs = null, characterName, onImport, onClose }: Props = $props();
 
   let rawCode = $state('');
+  let inputEl = $state<HTMLTextAreaElement>();
 
   const preview = $derived.by(() => {
     const trimmed = rawCode.trim();
     if (!trimmed) return null;
     try {
-      const item = decodeSetupShareCode(trimmed, { programs, defaultRegion });
+      const item = decodeSetupShareCode(trimmed, { programs });
       const kindLabel = categories.find((tab) => tab.id === item.kind)?.singular ?? 'setup';
       return {
         ok: true as const,
@@ -44,6 +44,10 @@
     if (!preview?.ok) return;
     onImport(preview.item);
   }
+
+  onMount(() => {
+    inputEl?.focus();
+  });
 </script>
 
 <Dialog
@@ -67,6 +71,7 @@
     </p>
     <textarea
       id="setup-import-code"
+      bind:this={inputEl}
       rows="4"
       placeholder="Paste UMASETUP1.... or UMAMOE1.... code"
       bind:value={rawCode}></textarea>
@@ -116,6 +121,7 @@
 <style>
   .import-dialog {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     min-width: min(440px, 80vw);
   }
@@ -149,6 +155,7 @@
 
   .import-preview {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border-primary);
@@ -164,6 +171,12 @@
     gap: var(--space-2);
     color: var(--text-primary);
     font-size: var(--font-sm);
+    min-width: 0;
+  }
+
+  .import-preview__head strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .import-error {

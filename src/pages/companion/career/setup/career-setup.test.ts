@@ -25,6 +25,7 @@ import {
   createDefaultStatTargets,
   createEmptyUmaRecord,
   createEmptySkillListData,
+  mergeRemoteDecks,
   saveSetupLibrary,
   saveUserSkillList,
   loadActiveCareerSetup,
@@ -407,10 +408,15 @@ const baseSavedPlan: CareerPlanRecord = {
   updated_at: '2026-12-08T00:00:00Z'
 };
 
-function renderShell(fromLibrary = false, session?: CompanionBridgeSession): void {
+function renderShell(
+  fromLibrary = false,
+  session?: CompanionBridgeSession,
+  onOpenCareerHelper?: () => void
+): void {
   render(CareerSetupShell, {
     initialStep: fromLibrary ? null : 'goal',
     session,
+    onOpenCareerHelper,
     accountId: '900000000001',
     region: 'global',
     scenarios: [
@@ -623,6 +629,7 @@ describe('career-setup-state', () => {
 describe('CareerSetupShell', () => {
   beforeEach(() => {
     localStorage.clear();
+    window.history.replaceState(null, '', '/');
     setVirtualScrolling(false);
     mocks.getDraft.mockReset();
     mocks.planList.mockReset();
@@ -749,7 +756,8 @@ describe('CareerSetupShell', () => {
   });
 
   it('saves named presets separately and activates the career on request', async () => {
-    renderShell();
+    const onOpenCareerHelper = vi.fn();
+    renderShell(false, undefined, onOpenCareerHelper);
 
     await fireEvent.click(screen.getByRole('radio', { name: /Trackblazer/ }));
     const setupNameInput = (await screen.findByLabelText('Setup name')) as HTMLInputElement;
@@ -1028,5 +1036,104 @@ describe('CareerSetupShell', () => {
     const shareDialog = screen.getByRole('dialog', { name: 'Share Mile Core Deck' });
     const textarea = within(shareDialog).getByLabelText('Share code') as HTMLTextAreaElement;
     expect(textarea.value.startsWith('UMASETUP1.')).toBe(true);
+    await fireEvent.click(within(shareDialog).getByRole('button', { name: 'Done' }));
+
+    // Re-importing the same code deduplicates the name instead of overwriting the first deck.
+    await fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    const secondImport = screen.getByRole('dialog', { name: 'Import setup code' });
+    await fireEvent.input(within(secondImport).getByLabelText('Setup code'), {
+      target: { value: code }
+    });
+    await fireEvent.click(within(secondImport).getByRole('button', { name: 'Import' }));
+    expect(await screen.findByText('Mile Core Deck (2)')).toBeTruthy();
+  });
+
+  it('shows Edit instead of Use on career rows when rendered outside the companion', async () => {
+    const uma = createEmptyUmaRecord('global', {
+      name: 'Web Career',
+      cardId: 100602,
+      scenarioId: 4,
+      style: 'senko',
+      remotePlanId: 'remote-plan-1'
+    });
+    saveSetupLibrary({ ...loadSetupLibrary(), umas: [uma] });
+    mocks.planSetVisibility.mockResolvedValue({
+      ...baseSavedPlan,
+      plan_id: 'remote-plan-1',
+      visibility: 'unlisted',
+      share_id: 'remote-plan-1',
+      share_path: '/career-plans/remote-plan-1'
+    });
+
+    renderShell(true);
+
+    expect(screen.queryByRole('button', { name: 'Use Web Career' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Edit Web Career' })).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Share Web Career' }));
+    const dialog = screen.getByRole('dialog', { name: 'Share Web Career' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Create share link' }));
+    await waitFor(() =>
+      expect(mocks.planSetVisibility).toHaveBeenCalledWith(
+        '900000000001',
+        'remote-plan-1',
+        'unlisted'
+      )
+    );
+    expect(await within(dialog).findByLabelText('Share link')).toBeTruthy();
+  });
+
+  it('keeps newer local deck edits and places sparse friend cards in slot 5 on mergeRemoteDecks', () => {
+    const localSlots = createEmptyDeckSlots();
+    localSlots[0]!.supportCardId = 30028;
+    const merged = mergeRemoteDecks(
+      [
+        {
+          id: 'local-1',
+          remoteDeckId: 'remote-1',
+          name: 'Edited Offline',
+          region: 'global',
+          slots: localSlots,
+          note: 'Newer local note',
+          updatedAt: '2026-12-12T00:00:00Z'
+        }
+      ],
+      [
+        {
+          deck_id: 'remote-1',
+          account_id: '900000000001',
+          region: 'global',
+          name: 'Old Server Name',
+          slots: [{ role: 'train', kind: 'speed', picks: [30010], why: null }],
+          note: 'Older note',
+          created_at: '2026-12-10T00:00:00Z',
+          updated_at: '2026-12-11T00:00:00Z'
+        },
+        {
+          deck_id: 'remote-sparse',
+          account_id: '900000000001',
+          region: 'global',
+          name: 'Sparse Borrow',
+          slots: [
+            { role: 'train', kind: 'speed', picks: [30028], why: null },
+            { role: 'friend', kind: 'friend', picks: [30057], why: null }
+          ],
+          note: null,
+          created_at: '2026-12-10T00:00:00Z',
+          updated_at: '2026-12-11T00:00:00Z'
+        }
+      ],
+      'global'
+    );
+
+    const localKept = merged.find((deck) => deck.id === 'local-1');
+    expect(localKept?.name).toBe('Edited Offline');
+    expect(localKept?.note).toBe('Newer local note');
+
+    const sparse = merged.find((deck) => deck.id === 'remote-sparse');
+    expect(sparse?.slots[0]?.supportCardId).toBe(30028);
+    expect(sparse?.slots[1]?.supportCardId).toBeNull();
+    expect(sparse?.slots[5]).toMatchObject({ role: 'friend', supportCardId: 30057 });
+    expect(sparse?.slots.filter((slot) => slot.role === 'friend')).toHaveLength(1);
   });
 });

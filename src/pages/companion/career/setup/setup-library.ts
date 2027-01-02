@@ -691,17 +691,33 @@ export function mergeRemoteDecks(
   }
   for (const remote of remoteDecks) {
     const remoteRegion = remote.region ?? region;
-    const existingLocal = [...byId.values()].find(
-      (item) =>
-        item.remoteDeckId === remote.deck_id ||
-        item.id === remote.deck_id ||
-        (item.remoteDeckId == null &&
-          (item.region ?? region) === remoteRegion &&
-          item.name === remote.name)
+    const matchedById = [...byId.values()].find(
+      (item) => item.remoteDeckId === remote.deck_id || item.id === remote.deck_id
     );
-    const id = existingLocal?.id ?? remote.deck_id;
-    byId.set(id, {
-      id,
+    if (matchedById) {
+      // Keep newer local edits (e.g. offline edit or failed sync) while retaining remoteDeckId.
+      if (matchedById.updatedAt > remote.updated_at) {
+        byId.set(matchedById.id, {
+          ...matchedById,
+          region: matchedById.region ?? remoteRegion,
+          remoteDeckId: remote.deck_id
+        });
+        continue;
+      }
+      byId.set(matchedById.id, {
+        id: matchedById.id,
+        name: remote.name,
+        region: remoteRegion,
+        slots: createEmptyDeckSlots(remote.slots),
+        note: remote.note ?? '',
+        remoteDeckId: remote.deck_id,
+        updatedAt: remote.updated_at
+      });
+      continue;
+    }
+
+    byId.set(remote.deck_id, {
+      id: remote.deck_id,
       name: remote.name,
       region: remoteRegion,
       slots: createEmptyDeckSlots(remote.slots),

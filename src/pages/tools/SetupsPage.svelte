@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SegmentedControl from '@/components/controls/SegmentedControl.svelte';
   import SelectField from '@/components/controls/SelectField.svelte';
   import Banner from '@/components/feedback/Banner.svelte';
   import AppPage from '@/layouts/AppPage.svelte';
@@ -7,8 +8,15 @@
   import { authRepository } from '@/services/auth/auth-repository';
   import { authUser } from '@/services/auth/auth-state';
   import type { LinkedAccount } from '@/services/auth/auth-types';
+  import { normalizeRegion, type GameRegion } from '@/pages/companion/companion-live-state';
   import CareerPlannerPanel from '@/pages/companion/career/CareerPlannerPanel.svelte';
 
+  const SERVER_SEGMENTS = [
+    { value: 'global', label: 'Global' },
+    { value: 'jp', label: 'JP' }
+  ];
+
+  let region = $state<GameRegion>('global');
   let verifiedAccounts = $state<LinkedAccount[]>([]);
   let selectedAccountId = $state('');
   let accountsError = $state('');
@@ -64,18 +72,27 @@
   description="Manage, sync, and share career setups, support decks, skill lists, spark targets, and race schedules."
 >
   {#snippet actions()}
-    {#if accountOptions.length > 1}
-      <div class="setups-account-picker">
-        <SelectField
-          id="web-setups-account"
-          label="Trainer account"
-          hideLabel
-          options={accountOptions}
-          value={selectedAccountId}
-          onchange={(value) => (selectedAccountId = value)}
-        />
-      </div>
-    {/if}
+    <div class="setups-page-controls">
+      <SegmentedControl
+        label="Game server"
+        compact
+        options={SERVER_SEGMENTS}
+        value={region}
+        onchange={(value) => (region = normalizeRegion(value))}
+      />
+      {#if accountOptions.length > 1}
+        <div class="setups-account-picker">
+          <SelectField
+            id="web-setups-account"
+            label="Trainer account"
+            hideLabel
+            options={accountOptions}
+            value={selectedAccountId}
+            onchange={(value) => (selectedAccountId = value)}
+          />
+        </div>
+      {/if}
+    </div>
   {/snippet}
 
   {#if accountsError}
@@ -90,6 +107,7 @@
     <CareerPlannerPanel
       accountId={selectedAccountId}
       isSignedIn={Boolean($authUser)}
+      bind:region
       signInHref="/login?returnTo=/tools/setups"
       onOpenSetup={() => router.navigate('/settings')}
     />
@@ -97,6 +115,13 @@
 </AppPage>
 
 <style>
+  .setups-page-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
   .setups-account-picker {
     min-width: 180px;
   }

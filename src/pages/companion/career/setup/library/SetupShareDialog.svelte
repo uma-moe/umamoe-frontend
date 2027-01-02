@@ -125,12 +125,12 @@
 
     {#if canShareLink}
       <div class="share-section share-section--divider">
-        <span class="share-label">Share link</span>
+        <label for="setup-share-link">Share link</label>
         {#if shareUrl}
           <input
+            id="setup-share-link"
             type="text"
             readonly
-            aria-label="Share link"
             value={shareUrl}
             onfocus={(event) => event.currentTarget.select()}
           />
@@ -184,6 +184,18 @@
         {/if}
       </div>
     {/if}
+
+    <span
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+    >
+      {#if codeStatus === 'copied'}
+        Copied share code to clipboard.
+      {:else if linkStatus === 'copied'}
+        Copied share link to clipboard.
+      {/if}
+    </span>
   </div>
 
   {#snippet actions()}
@@ -199,6 +211,7 @@
 <style>
   .share-dialog {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     min-width: min(440px, 80vw);
   }
@@ -214,6 +227,7 @@
 
   .share-section {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
   }
 
@@ -222,8 +236,7 @@
     border-top: 1px solid var(--border-subtle);
   }
 
-  label,
-  .share-label {
+  label {
     font-size: var(--font-xs);
     font-weight: 600;
     color: var(--text-primary);

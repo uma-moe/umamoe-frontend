@@ -28,6 +28,7 @@
   interface Props {
     accountId: string;
     isSignedIn?: boolean;
+    region?: GameRegion;
     initialStep?: SetupStepId | null;
     initialDraft?: SetupUmaRecord | null;
     signInHref?: string;
@@ -39,12 +40,15 @@
   let {
     accountId,
     isSignedIn = false,
+    session = null,
+    region = $bindable<GameRegion>(
+      normalizeRegion(untrack(() => session?.livePacket?.region ?? session?.liveTurn?.region))
+    ),
     initialStep = null,
     initialDraft = null,
     signInHref = '/login?returnTo=/companion/setup',
     onOpenSetup,
-    onOpenCareerHelper,
-    session = null
+    onOpenCareerHelper
   }: Props = $props();
 
   let baseCharacters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
@@ -52,9 +56,6 @@
   let catalog = $state.raw<SetupCatalog | null>(null);
   let supportCardSkills = $state.raw<ReadonlyMap<number, number[]> | null>(null);
   let roster = $state.raw<SupportRosterEntry[]>([]);
-  let region = $state<GameRegion>(
-    normalizeRegion(untrack(() => session?.livePacket?.region ?? session?.liveTurn?.region))
-  );
 
   const local = $derived(catalog?.local);
   const localSupportHints = $derived(catalog?.supports?.supportCardHintSkills ?? null);
