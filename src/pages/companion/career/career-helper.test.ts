@@ -1,4 +1,5 @@
 import { assert, describe, expect, it } from 'vitest';
+import type { PotentialSkills } from '@/lib/game-data/cards/potential-skills';
 import type { CharacterData } from '@/lib/game-data/characters';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import type { SkillData } from '@/lib/game-data/skills/skills';
@@ -64,8 +65,12 @@ import {
   SAMPLE_CAREER_PACKET,
   SAMPLE_CAREER_TURN,
   usefulBondCutoff,
-  type CareerGameCatalog
+  type CareerGameCatalog,
+  type LiveCareerViewModel
 } from './career-helper';
+import { buildAceSkillOffers } from './career-end-ace-offers';
+import { planParentSkillBuys } from './career-end-planner';
+import { GENERAL_SPARK_PRESET } from './spark-presets';
 
 function grandMastersActionShards(commands: ReadonlyArray<Record<string, unknown>>) {
   const model = buildLiveCareerViewModel({
@@ -3141,6 +3146,116 @@ describe('career-planner UmaLadder calculations', () => {
       expect(restored.offers.find((o) => o.skillId === lockedId)?.locked).toBe(true);
       expect(restored.offers.some((o) => o.skillId === skippedId)).toBe(false);
     }
+  });
+});
+
+describe('skills she can buy without a hint', () => {
+  const innateSkills: SkillData[] = [
+    { skill_id: 200342, name: 'Innate Corners ○', rarity: 1, icon: '', baseCost: 130 },
+    { skill_id: 200341, name: 'Innate Corners ◎', rarity: 1, icon: '', baseCost: 110 },
+    { skill_id: 201062, name: 'Innate White', rarity: 1, icon: '', baseCost: 160 },
+    { skill_id: 200222, name: 'Level Two White', rarity: 1, icon: '', baseCost: 160 }
+  ];
+  const potentialSkills: PotentialSkills = new Map([
+    [
+      100601,
+      [
+        { level: 1, skillId: 200342 },
+        { level: 1, skillId: 201062 },
+        { level: 2, skillId: 200222 },
+        { level: 3, skillId: 200341 }
+      ]
+    ]
+  ]);
+
+  function buildModel({
+    talentLevel,
+    learned = [],
+    hint
+  }: {
+    talentLevel?: number;
+    learned?: number[];
+    hint?: { skill_id: number; level: number };
+  }) {
+    const catalog = makeTestCatalog();
+    const skills = new Map([
+      ...catalog.skills,
+      ...innateSkills.map((skill): [number, SkillData] => [skill.skill_id, skill])
+    ]);
+
+    return buildLiveCareerViewModel({
+      turn: {
+        ...SAMPLE_CAREER_TURN,
+        skills: learned.map((skill_id) => ({ skill_id, level: 1 }))
+      },
+      packet: {
+        ...SAMPLE_CAREER_PACKET,
+        career_static: { chara_info: { talent_level: talentLevel } },
+        data: { chara_info: { skill_tips_array: hint ? [hint] : [] } }
+      },
+      catalog: { ...catalog, skills, potentialSkills }
+    })!;
+  }
+
+  const listed = (model: LiveCareerViewModel) =>
+    model.unhintedSkills.map(({ skillId, hintLevel }) => ({ skillId, hintLevel }));
+
+  it('lists the unlocked skills at their normal price and leaves out locked ones', () => {
+    expect(listed(buildModel({ talentLevel: 2 }))).toEqual([
+      { skillId: 200342, hintLevel: 0 },
+      { skillId: 201062, hintLevel: 0 },
+      { skillId: 200222, hintLevel: 0 }
+    ]);
+  });
+
+  it('lists only the starting skills when the potential level is unknown', () => {
+    expect(listed(buildModel({})).map((skill) => skill.skillId)).toEqual([200342, 201062]);
+  });
+
+  it('leaves a hinted skill in the hint list only', () => {
+    const model = buildModel({ talentLevel: 1, hint: { skill_id: 201062, level: 3 } });
+
+    expect(model.skillHints).toMatchObject([{ skillId: 201062, hintLevel: 3 }]);
+    expect(listed(model)).toEqual([{ skillId: 200342, hintLevel: 0 }]);
+  });
+
+  it('gives a ◎ skill the hint level of its ○ skill', () => {
+    const model = buildModel({ talentLevel: 3, hint: { skill_id: 200342, level: 2 } });
+
+    expect(listed(model)).toContainEqual({ skillId: 200341, hintLevel: 2 });
+  });
+
+  it('leaves out skills she bought and the lower ranks they replace', () => {
+    const model = buildModel({ talentLevel: 3, learned: [200341, 201062] });
+
+    expect(listed(model)).toEqual([{ skillId: 200222, hintLevel: 0 }]);
+  });
+
+  it('offers them to Looping, Ace / TT and the Full Optimizer', () => {
+    const model = buildModel({ talentLevel: 1 });
+    const skillLookup = new Map(innateSkills.map((skill) => [skill.skill_id, skill]));
+
+    const loopingPlan = planParentSkillBuys({
+      spBudget: 1000,
+      hasFastLearner: false,
+      learnedSkills: [],
+      skillHints: model.unhintedSkills,
+      skillsCatalog: skillLookup,
+      activePreset: GENERAL_SPARK_PRESET
+    });
+    const aceOffers = buildAceSkillOffers({
+      learnedSkillIds: [],
+      skillHints: model.unhintedSkills,
+      skillLookup
+    });
+    const buildCode = buildCareerBuildCodePayload(model);
+
+    expect(loopingPlan.candidates.find((c) => c.skillId === 201062)).toMatchObject({
+      spCost: 160,
+      recommended: true
+    });
+    expect(aceOffers.displayOffers.find((offer) => offer.skillId === 201062)?.cost).toBe(160);
+    expect(buildCode.chartSkills).toEqual(['200342', '201062']);
   });
 });
 
