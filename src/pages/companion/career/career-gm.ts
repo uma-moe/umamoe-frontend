@@ -342,7 +342,8 @@ export function estimateGmRaceRewards(
 }
 
 export function evaluateGmSlots(
-  slotsInput: readonly (GrandMastersColor | 'empty')[]
+  slotsInput: readonly (GrandMastersColor | 'empty')[],
+  resolvedWisdomColor: GrandMastersColor | null = null
 ): GmSlotEvaluation {
   const slots: Array<GrandMastersColor | 'empty'> = Array.from(
     { length: 8 },
@@ -398,6 +399,14 @@ export function evaluateGmSlots(
       summary = locked
         ? `${GM_GODDESS_NAME[slot5]} guaranteed (${slot5Count}-${slot1Count})`
         : `${GM_GODDESS_NAME[slot5]} leads ${slot5Count}-${slot1Count} vs ${GM_GODDESS_NAME[slot1]}`;
+    } else if (
+      remainingSlots === 0 &&
+      (resolvedWisdomColor === slot1 || resolvedWisdomColor === slot5)
+    ) {
+      status = 'resolved';
+      winner = resolvedWisdomColor;
+      apex = resolvedWisdomColor;
+      summary = `${GM_GODDESS_NAME[resolvedWisdomColor]} resolved (${slot1Count}-${slot5Count})`;
     } else {
       status = 'coin_flip';
       apex = 'tie';
@@ -429,6 +438,11 @@ export function evaluateGmSlots(
       }
     } else if (color !== slot1 && color !== slot5) {
       goddessNotes[color] = { status: 'eliminated (not in slot 1 or 5)', eliminated: true };
+    } else if (status === 'resolved') {
+      goddessNotes[color] =
+        color === winner
+          ? { status: 'resolved as the Wisdom', eliminated: false }
+          : { status: 'eliminated (lost the tie)', eliminated: true };
     } else {
       const own = countOf(color);
       const other = color === slot1 ? slot5 : slot1;
@@ -631,6 +645,7 @@ export function planGrandMastersStrategy(params: {
   goddessLevels: { red: number; blue: number; yellow: number };
   fragments: readonly GrandMastersFragmentSlot[];
   readyToAbsorb: boolean;
+  resolvedWisdomColor?: GrandMastersColor | null;
   activeGoddessColor: GrandMastersColor | null;
   raceBonusPct: number;
   hasAncestors?: boolean;
@@ -646,6 +661,7 @@ export function planGrandMastersStrategy(params: {
     goddessLevels,
     fragments,
     readyToAbsorb,
+    resolvedWisdomColor = null,
     activeGoddessColor,
     raceBonusPct,
     hasAncestors = false,
@@ -655,7 +671,7 @@ export function planGrandMastersStrategy(params: {
   } = params;
 
   const baseColors = fragments.map((f) => f.color);
-  const slotEval = evaluateGmSlots(baseColors);
+  const slotEval = evaluateGmSlots(baseColors, resolvedWisdomColor);
   const lingering = computeGmLingeringBonuses(goddessLevels);
   const readyColor: GrandMastersColor | null = readyToAbsorb
     ? (slotEval.winner ??
@@ -864,10 +880,14 @@ export function planGrandMastersStrategy(params: {
     });
   } else if (isMandatoryRedPrep && nextRaceSpec) {
     if (targetEliminatedOnTablet) {
+      const nextTabletHint =
+        slotEval.remainingSlots > 0
+          ? `Fill remaining ${slotEval.remainingSlots} slots fast to start a Red tablet.`
+          : 'Lock Red in Slot 1 of the next tablet.';
       advisories.push({
         tone: 'warning',
         priority: 97,
-        text: `${nextRaceSpec.label} in ${turnsUntilRace}t: Darley is eliminated on this tablet. Fill remaining ${slotEval.remainingSlots} slots fast to start a Red tablet.`
+        text: `${nextRaceSpec.label} in ${turnsUntilRace}t: Darley is eliminated on this tablet. ${nextTabletHint}`
       });
     } else {
       const slotHint =
@@ -917,6 +937,7 @@ export function planGrandMastersStrategy(params: {
   if (
     !readyToAbsorb &&
     slotEval.winner === 'red' &&
+    slotEval.remainingSlots > 0 &&
     slotEval.remainingSlots <= 2 &&
     energy > maxEnergy - 45 &&
     mood >= 5

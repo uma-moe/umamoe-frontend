@@ -1138,6 +1138,7 @@ export function analyzeEventChoicesForCareer(params: {
           goddessLevels: gmTracker.goddessLevels,
           fragments: gmTracker.fragments,
           readyToAbsorb: gmTracker.readyToAbsorb,
+          resolvedWisdomColor: gmTracker.resolvedWisdomColor,
           activeGoddessColor: activeGoddessColorFromLabelOrIds({
             activeEffectLabel: gmTracker.activeEffectLabel
           }),
