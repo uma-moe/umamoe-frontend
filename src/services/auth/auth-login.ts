@@ -18,6 +18,7 @@ const SAFE_RETURN_PATHS = new Set([
   '/rankings/runs',
   '/rankings/achievements',
   '/veterans',
+  '/tools/setups',
   '/companion',
   '/companion/career',
   '/companion/planner',

@@ -35,6 +35,7 @@
   import type { MasterRouteGoal, MasterSupportCardEffects } from '../local-master';
   import { liveRaceSchedules } from '../live-race-reservations';
   import { raceScheduleRepository } from '../race-schedule-repository';
+  import { supportDeckRepository } from '../support-deck-repository';
   import { USER_SPARK_PRESETS_UPDATED_EVENT } from '../spark-presets';
   import PreCareerParentPicker from '../PreCareerParentPicker.svelte';
   import {
@@ -60,6 +61,7 @@
     loadPreCareerPinState,
     loadSetupLibrary,
     loadSkillListLibrary,
+    mergeRemoteDecks,
     mergeRemoteSchedules,
     planStyleToSetupStyle,
     resolveSlot,
@@ -72,6 +74,7 @@
     type PreCareerPinState,
     type SetupCategory,
     type SetupDeckData,
+    type SetupDeckRecord,
     type SetupLibraryState,
     type SetupParentData,
     type SetupScheduleData,
@@ -81,12 +84,20 @@
     type SetupStepId,
     type SetupUmaRecord
   } from './setup-library';
-  import { careerStyleLabel, matchingStatPreset, scenarioPresets } from './career-setup-state';
+  import {
+    careerStyleLabel,
+    deckSlotsToPayload,
+    matchingStatPreset,
+    scenarioPresets
+  } from './career-setup-state';
+  import { encodeSetupShareCode } from './setup-share-code';
   import { traineeGoals } from './trainee-goals';
   import { loadSetupCmSnapshots, prewarmSetupCmDecks } from './setup-cm-decks';
   import { prewarmSetupCmSkills } from './setup-cm-skills';
   import { annotateScheduleWithParentG1s, planSkillSources } from './setup-coverage';
   import SetupLibrary from './library/SetupLibrary.svelte';
+  import SetupImportDialog from './library/SetupImportDialog.svelte';
+  import SetupShareDialog from './library/SetupShareDialog.svelte';
   import PresetEditor from './library/PresetEditor.svelte';
   import SetupPresetField from './library/SetupPresetField.svelte';
   import CareerStart from './CareerStart.svelte';
@@ -103,6 +114,7 @@
     duplicateCareer,
     usesPreset,
     itemName,
+    itemSummary,
     linkPreset,
     linkedCareers,
     newPreset,
@@ -201,6 +213,9 @@
   let automaticName = $state(!initialPlan || Boolean(draft));
   let pendingPreset = $state<PresetItem | null>(null);
   let deleting = $state<LibraryItem | null>(null);
+  let sharingRef = $state<{ kind: LibraryItem['kind']; id: string } | null>(null);
+  let shareLinkError = $state('');
+  let importOpen = $state(false);
   let discardOpen = $state(false);
   let notesOpen = $state(false);
   let noteField = $state<HTMLTextAreaElement>();
@@ -259,6 +274,34 @@
   const programs = $derived(localPrograms && localPrograms.size > 0 ? localPrograms : basePrograms);
 
   const selectedUma = $derived(library.umas.find((item) => item.id === workingUma.id));
+  const sharingItem = $derived.by<LibraryItem | null>(() => {
+    if (!sharingRef) return null;
+    switch (sharingRef.kind) {
+      case 'umas': {
+        const record = library.umas.find((item) => item.id === sharingRef?.id);
+        return record ? { kind: 'umas', record } : null;
+      }
+      case 'decks': {
+        const record = library.decks.find((item) => item.id === sharingRef?.id);
+        return record ? { kind: 'decks', record } : null;
+      }
+      case 'skills': {
+        const record = skillLists.find((item) => item.id === sharingRef?.id);
+        return record ? { kind: 'skills', record } : null;
+      }
+      case 'parents': {
+        const record = library.parents.find((item) => item.id === sharingRef?.id);
+        return record ? { kind: 'parents', record } : null;
+      }
+      case 'schedules': {
+        const record = library.schedules.find((item) => item.id === sharingRef?.id);
+        return record ? { kind: 'schedules', record } : null;
+      }
+    }
+  });
+  const sharingCode = $derived(
+    sharingItem ? encodeSetupShareCode(sharingItem, { library, lists: skillLists }) : ''
+  );
   const pendingUses = $derived(
     deleting && deleting.kind !== 'umas' ? linkedCareers(deleting, library) : 0
   );
@@ -605,6 +648,41 @@
       });
   }
 
+  function updateScheduleSharing(
+    id: string,
+    sharing: Pick<SetupScheduleRecord, 'remoteScheduleId' | 'shareId' | 'sharePath' | 'visibility'>
+  ) {
+    const latest = loadSetupLibrary();
+    const schedule = latest.schedules.find((row) => row.id === id);
+    if (!schedule) return;
+
+    Object.assign(schedule, sharing);
+    saveSetupLibrary(latest);
+  }
+
+  function syncDeckPresetToRemote(record: SetupDeckRecord): void {
+    if (!accountId) return;
+    void supportDeckRepository
+      .save(accountId, {
+        region: record.region ?? region,
+        name: record.name.trim() || 'Support Deck',
+        slots: deckSlotsToPayload(record.slots),
+        note: record.note.trim() || null
+      })
+      .then((saved) => {
+        const latest = loadSetupLibrary();
+        const deck = latest.decks.find((row) => row.id === record.id);
+        if (!deck) return;
+
+        deck.remoteDeckId = saved.deck_id;
+        deck.region = saved.region ?? record.region ?? region;
+        saveSetupLibrary(latest);
+      })
+      .catch(() => {
+        umaError = 'Support deck saved on this device. Account sync failed.';
+      });
+  }
+
   function handleRegionChange(nextValue: string): void {
     const nextRegion = normalizeRegion(nextValue);
     region = nextRegion;
@@ -750,6 +828,7 @@
         ...cloneDeckData(effectiveDeckData),
         id: createSetupId('deck'),
         name: workingUma.name + ' Deck',
+        region,
         updatedAt: new Date().toISOString()
       }
     };
@@ -795,9 +874,15 @@
         saveUserSkillList(item.record);
         skillLists = loadSkillListLibrary();
         break;
-      case 'decks':
-        library = { ...library, decks: replaceRecord(library.decks, item.record) };
+      case 'decks': {
+        const deckRecord: SetupDeckRecord = {
+          ...item.record,
+          region: item.record.region ?? region
+        };
+        library = { ...library, decks: replaceRecord(library.decks, deckRecord) };
+        syncDeckPresetToRemote(deckRecord);
         break;
+      }
       case 'parents':
         library = { ...library, parents: replaceRecord(library.parents, item.record) };
         break;
@@ -849,6 +934,11 @@
         break;
       case 'decks':
         library = { ...library, decks: library.decks.filter((row) => row.id !== item.record.id) };
+        if (item.record.remoteDeckId && accountId) {
+          void supportDeckRepository.remove(accountId, item.record.remoteDeckId).catch(() => {
+            umaError = 'Support deck removed locally. Account deletion failed.';
+          });
+        }
         break;
       case 'parents':
         library = {
@@ -933,6 +1023,87 @@
     } finally {
       syncBusy = false;
     }
+  }
+
+  async function handleToggleShareDialogLink(visibility: CareerPlanVisibility): Promise<void> {
+    const current = sharingItem;
+    if (!accountId || !current || syncBusy) return;
+    syncBusy = true;
+    shareLinkError = '';
+    try {
+      if (current.kind === 'umas' && current.record.remotePlanId) {
+        const updated = await careerPlanRepository.setVisibility(
+          accountId,
+          current.record.remotePlanId,
+          visibility
+        );
+        updatePlanSharing(current.record.id, {
+          remotePlanId: current.record.remotePlanId,
+          visibility: updated.visibility,
+          shareId: updated.share_id,
+          sharePath: updated.share_path
+        });
+      } else if (current.kind === 'schedules' && current.record.remoteScheduleId) {
+        const updated = await raceScheduleRepository.setVisibility(
+          accountId,
+          current.record.remoteScheduleId,
+          visibility
+        );
+        updateScheduleSharing(current.record.id, {
+          remoteScheduleId: current.record.remoteScheduleId,
+          visibility: updated.visibility,
+          shareId: updated.share_id,
+          sharePath: updated.share_path
+        });
+      }
+    } catch (reason: unknown) {
+      shareLinkError =
+        reason instanceof Error ? reason.message : 'Could not update share visibility.';
+    } finally {
+      syncBusy = false;
+    }
+  }
+
+  function handleImportItem(imported: LibraryItem): void {
+    importOpen = false;
+    umaError = '';
+    switch (imported.kind) {
+      case 'umas': {
+        const record: SetupUmaRecord = {
+          ...imported.record,
+          ...(accountId ? { remoteAccountId: accountId } : {})
+        };
+        library = { ...library, umas: replaceRecord(library.umas, record) };
+        saveSetupLibrary(library);
+        syncUmaToRemote(record);
+        break;
+      }
+      case 'decks': {
+        const record: SetupDeckRecord = {
+          ...imported.record,
+          region: imported.record.region ?? region
+        };
+        library = { ...library, decks: replaceRecord(library.decks, record) };
+        saveSetupLibrary(library);
+        syncDeckPresetToRemote(record);
+        break;
+      }
+      case 'skills':
+        saveUserSkillList(imported.record);
+        skillLists = loadSkillListLibrary();
+        break;
+      case 'parents':
+        library = { ...library, parents: replaceRecord(library.parents, imported.record) };
+        saveSetupLibrary(library);
+        break;
+      case 'schedules':
+        library = { ...library, schedules: replaceRecord(library.schedules, imported.record) };
+        saveSetupLibrary(library);
+        syncSchedulePresetToRemote(imported.record);
+        break;
+    }
+    selectCategory(imported.kind);
+    umaNotice = `Imported ${itemName(imported)} into your library.`;
   }
 
   function handleCopyUmaShareLink(): void {
@@ -1021,14 +1192,21 @@
     let cancelled = false;
     void Promise.all([
       raceScheduleRepository.list(account, { region: currentRegion }).catch(() => []),
-      careerPlanRepository.list(account, { region: currentRegion }).catch(() => [])
-    ]).then(([remoteSchedules, remotePlans]) => {
+      careerPlanRepository.list(account, { region: currentRegion }).catch(() => []),
+      supportDeckRepository.list(account, { region: currentRegion }).catch(() => [])
+    ]).then(([remoteSchedules, remotePlans, remoteDecks]) => {
       if (cancelled) return;
       let next = library;
       if (remoteSchedules.length > 0) {
         next = {
           ...next,
           schedules: mergeRemoteSchedules(next.schedules, remoteSchedules, currentRegion)
+        };
+      }
+      if (remoteDecks.length > 0) {
+        next = {
+          ...next,
+          decks: mergeRemoteDecks(next.decks, remoteDecks, currentRegion)
         };
       }
       if (remotePlans.length > 0) {
@@ -1195,6 +1373,20 @@
 {/if}
 {#if view === 'library'}
   <div class="setup-home">
+    {#if umaNotice}
+      <div
+        class="cw-notice-bar"
+        role="status"
+      >
+        <span>{umaNotice}</span>
+        <IconButton
+          icon="close"
+          label="Dismiss notice"
+          size="sm"
+          onclick={() => (umaNotice = '')}
+        />
+      </div>
+    {/if}
     <div class="setup-columns">
       <div
         class="new-career"
@@ -1235,6 +1427,11 @@
         onDuplicate={openDuplicate}
         onUse={useCareer}
         onStart={createCareer}
+        onShare={(item) => {
+          shareLinkError = '';
+          sharingRef = { kind: item.kind, id: item.record.id };
+        }}
+        onImport={() => (importOpen = true)}
         onDelete={(item) => (deleting = item)}
       />
     </div>
@@ -1674,6 +1871,30 @@
       </Button>
     {/snippet}
   </Dialog>
+{/if}
+{#if sharingItem}
+  <SetupShareDialog
+    item={sharingItem}
+    code={sharingCode}
+    summary={itemSummary(sharingItem, characterName)}
+    {accountId}
+    linkBusy={syncBusy}
+    linkError={shareLinkError}
+    onToggleLink={handleToggleShareDialogLink}
+    onClose={() => {
+      sharingRef = null;
+      shareLinkError = '';
+    }}
+  />
+{/if}
+{#if importOpen}
+  <SetupImportDialog
+    {programs}
+    defaultRegion={region}
+    {characterName}
+    onImport={handleImportItem}
+    onClose={() => (importOpen = false)}
+  />
 {/if}
 <Dialog
   bind:open={discardOpen}

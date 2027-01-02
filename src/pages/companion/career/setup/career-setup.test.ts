@@ -31,6 +31,8 @@ import {
   loadSetupLibrary,
   loadSkillListLibrary
 } from './setup-library';
+import { createEmptyDeckSlots } from './career-setup-state';
+import { encodeSetupShareCode } from './setup-share-code';
 import CareerSetupShell from './CareerSetupShell.svelte';
 
 const mocks = vi.hoisted(() => ({
@@ -40,6 +42,9 @@ const mocks = vi.hoisted(() => ({
   planSetVisibility: vi.fn(),
   scheduleList: vi.fn(),
   scheduleSave: vi.fn(),
+  deckList: vi.fn(),
+  deckSave: vi.fn(),
+  deckRemove: vi.fn(),
   loadSkills: vi.fn(),
   loadRaceProgramLookup: vi.fn(),
   loadRaceSchedule: vi.fn(),
@@ -109,6 +114,19 @@ vi.mock('../race-schedule-repository', async (importOriginal) => {
       ...actual.raceScheduleRepository,
       list: mocks.scheduleList,
       save: mocks.scheduleSave
+    }
+  };
+});
+
+vi.mock('../support-deck-repository', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../support-deck-repository')>();
+  return {
+    ...actual,
+    supportDeckRepository: {
+      ...actual.supportDeckRepository,
+      list: mocks.deckList,
+      save: mocks.deckSave,
+      remove: mocks.deckRemove
     }
   };
 });
@@ -612,6 +630,9 @@ describe('CareerSetupShell', () => {
     mocks.planSetVisibility.mockReset();
     mocks.scheduleList.mockReset();
     mocks.scheduleSave.mockReset();
+    mocks.deckList.mockReset();
+    mocks.deckSave.mockReset();
+    mocks.deckRemove.mockReset();
     mocks.loadSkills.mockReset();
     mocks.loadRaceProgramLookup.mockReset();
     mocks.loadRaceSchedule.mockReset();
@@ -623,6 +644,18 @@ describe('CareerSetupShell', () => {
     mocks.getDraft.mockResolvedValue(baseDraft);
     mocks.planList.mockResolvedValue([]);
     mocks.scheduleList.mockResolvedValue([]);
+    mocks.deckList.mockResolvedValue([]);
+    mocks.deckSave.mockResolvedValue({
+      deck_id: 'remote-deck-1',
+      account_id: '900000000001',
+      region: 'global',
+      name: 'Saved Deck',
+      slots: [],
+      note: null,
+      created_at: '2026-12-10T00:00:00Z',
+      updated_at: '2026-12-10T00:00:00Z'
+    });
+    mocks.deckRemove.mockResolvedValue({ deleted: 1 });
     mocks.loadSkills.mockResolvedValue(sampleSkills);
     mocks.loadSkillEffects.mockResolvedValue(new Map());
     mocks.loadRaceProgramLookup.mockResolvedValue(samplePrograms);
@@ -934,5 +967,66 @@ describe('CareerSetupShell', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Save to library' }));
     await waitFor(() => expect(mocks.scheduleSave).toHaveBeenCalledTimes(1), { timeout: 2500 });
+  });
+
+  it('hydrates account support decks and syncs deck deletion', async () => {
+    mocks.deckList.mockResolvedValue([
+      {
+        deck_id: 'remote-deck-99',
+        account_id: '900000000001',
+        region: 'global',
+        name: 'Cloud Speed Deck',
+        slots: [{ role: 'train', kind: 'speed', picks: [30028], why: null }],
+        note: 'From another device',
+        created_at: '2026-12-10T00:00:00Z',
+        updated_at: '2026-12-10T00:00:00Z'
+      }
+    ]);
+
+    renderShell(true);
+
+    await fireEvent.click(screen.getByRole('tab', { name: /Decks|Support decks/ }));
+    expect(await screen.findByText('Cloud Speed Deck')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Details for Cloud Speed Deck' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete Cloud Speed Deck?' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() =>
+      expect(mocks.deckRemove).toHaveBeenCalledWith('900000000001', 'remote-deck-99')
+    );
+  });
+
+  it('shares a deck from the library and imports a setup code', async () => {
+    const slots = createEmptyDeckSlots();
+    slots[0]!.supportCardId = 30028;
+    const deck = {
+      id: 'deck-local-1',
+      name: 'Mile Core Deck',
+      region: 'global' as const,
+      slots,
+      note: 'Speed base',
+      updatedAt: '2026-12-10T00:00:00Z'
+    };
+    const code = encodeSetupShareCode({ kind: 'decks', record: deck });
+
+    renderShell(true);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    const importDialog = screen.getByRole('dialog', { name: 'Import setup code' });
+    await fireEvent.input(within(importDialog).getByLabelText('Setup code'), {
+      target: { value: code }
+    });
+    expect(within(importDialog).getByText('Mile Core Deck')).toBeTruthy();
+    await fireEvent.click(within(importDialog).getByRole('button', { name: 'Import' }));
+
+    expect(await screen.findByText('Mile Core Deck')).toBeTruthy();
+    await waitFor(() => expect(mocks.deckSave).toHaveBeenCalledTimes(1));
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Share Mile Core Deck' }));
+    const shareDialog = screen.getByRole('dialog', { name: 'Share Mile Core Deck' });
+    const textarea = within(shareDialog).getByLabelText('Share code') as HTMLTextAreaElement;
+    expect(textarea.value.startsWith('UMASETUP1.')).toBe(true);
   });
 });

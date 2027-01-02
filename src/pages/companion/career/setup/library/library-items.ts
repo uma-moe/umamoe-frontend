@@ -128,7 +128,7 @@ export function newPreset(kind: PresetItem['kind'], region: GameRegion): PresetI
     case 'skills':
       return { kind, record: { ...base, builtIn: false, ...createEmptySkillListData() } };
     case 'decks':
-      return { kind, record: { ...base, ...createEmptyDeckData() } };
+      return { kind, record: { ...base, region, ...createEmptyDeckData() } };
     case 'parents':
       return { kind, record: { ...base, ...createEmptyParentData() } };
     case 'schedules':

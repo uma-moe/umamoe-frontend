@@ -81,6 +81,7 @@ const pageModules = {
   '/timeline': () => import('@/pages/timeline/TimelinePage.svelte'),
   '/tools/statistics': () => import('@/pages/statistics/StatisticsPage.svelte'),
   '/tools/lineage-planner': () => import('@/pages/lineage-planner/LineagePlannerPage.svelte'),
+  '/tools/setups': () => import('@/pages/tools/SetupsPage.svelte'),
   '/tools': () => import('@/pages/tools/ToolsPage.svelte'),
   '/privacy-policy': () => import('@/pages/privacy/PrivacyPage.svelte'),
   '/login': () => import('@/pages/auth/LoginPage.svelte'),

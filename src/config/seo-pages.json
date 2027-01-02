@@ -54,6 +54,23 @@
       }
     ]
   },
+  "/tools/setups": {
+    "title": "Uma Musume Career Setups & Support Decks | uma.moe",
+    "description": "Build, sync, and share Uma Musume career setups, support decks, skill lists, spark targets, and race schedules across devices.",
+    "priority": 0.7,
+    "changeFrequency": "weekly",
+    "schema": [
+      {
+        "@type": "WebApplication",
+        "name": "Uma Musume Career Setups & Support Decks",
+        "url": "https://uma.moe/tools/setups",
+        "applicationCategory": "GameApplication",
+        "operatingSystem": "Web",
+        "isAccessibleForFree": true,
+        "description": "Manage and share Umamusume career plans, support card decks, skill lists, spark targets, and race schedules outside the companion."
+      }
+    ]
+  },
   "/tools": {
     "title": "Uma Musume Calculators & Planning Tools | uma.moe",
     "description": "Free Uma Musume calculators and tools for affinity, inheritance lineages, Team Stadium statistics, carat planning, and Global release tracking.",

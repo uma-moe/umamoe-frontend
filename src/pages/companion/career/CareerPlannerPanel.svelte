@@ -30,9 +30,10 @@
     isSignedIn?: boolean;
     initialStep?: SetupStepId | null;
     initialDraft?: SetupUmaRecord | null;
+    signInHref?: string;
     onOpenSetup?: () => void;
     onOpenCareerHelper?: () => void;
-    session: CompanionBridgeSession;
+    session?: CompanionBridgeSession | null;
   }
 
   let {
@@ -40,9 +41,10 @@
     isSignedIn = false,
     initialStep = null,
     initialDraft = null,
+    signInHref = '/login?returnTo=/companion/setup',
     onOpenSetup,
     onOpenCareerHelper,
-    session
+    session = null
   }: Props = $props();
 
   let baseCharacters = $state.raw<ReadonlyMap<number, CharacterData>>(new Map());
@@ -51,7 +53,7 @@
   let supportCardSkills = $state.raw<ReadonlyMap<number, number[]> | null>(null);
   let roster = $state.raw<SupportRosterEntry[]>([]);
   let region = $state<GameRegion>(
-    normalizeRegion(untrack(() => session.livePacket?.region ?? session.liveTurn?.region))
+    normalizeRegion(untrack(() => session?.livePacket?.region ?? session?.liveTurn?.region))
   );
 
   const local = $derived(catalog?.local);
@@ -123,7 +125,7 @@
   $effect(() => {
     let cancelled = false;
     catalog = null;
-    void loadSetupCatalog(session.companionHttpOrigin, region).then((loaded) => {
+    void loadSetupCatalog(session?.companionHttpOrigin ?? '', region).then((loaded) => {
       if (!cancelled) catalog = loaded;
     });
 
@@ -208,7 +210,7 @@
         <Button
           variant="ghost"
           size="sm"
-          href="/login?returnTo=/companion/setup"
+          href={signInHref}
         >
           Sign in to sync
         </Button>
