@@ -51,7 +51,8 @@
   text-overflow: ellipsis;
 }
 
-.finish-rating {
+.finish-rating,
+.finish-rating-after {
   display: inline-flex;
   align-items: center;
   gap: 4px;

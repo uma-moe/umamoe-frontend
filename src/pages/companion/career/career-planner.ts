@@ -578,6 +578,24 @@ export function estimateBaseSkillRating(
   return 217;
 }
 
+export function estimateSkillRating({
+  rarity,
+  name,
+  skillData,
+  aptitudes
+}: {
+  rarity: PlannedSkillHintInput['rarity'];
+  name: string;
+  skillData: SkillData | undefined;
+  aptitudes: RawAptitudeValues | null;
+}): { ratingPoints: number; match: PlannedSkillRow['aptitudeMatch'] } {
+  const { multiplier, match } = skillAptitudeAssessment(skillData, aptitudes);
+  // The catalog uses 0 for a missing rating.
+  const baseRating = skillData?.gradeValue || estimateBaseSkillRating(rarity, name);
+
+  return { ratingPoints: Math.round(baseRating * multiplier), match };
+}
+
 export function discountedSkillCost(
   baseCost: number,
   hintLevel: number,
@@ -627,12 +645,12 @@ export function solveSpKnapsack(params: {
   const evaluated = params.hints.map((hint) => {
     const baseCost = estimateBaseCost(hint.rarity, hint.skillData);
     const spCost = discountedSkillCost(baseCost, hint.hintLevel, params.hasFastLearner);
-    const { multiplier, match } = skillAptitudeAssessment(hint.skillData, params.aptitudes);
-    const baseRating =
-      hint.skillData?.gradeValue !== undefined && hint.skillData.gradeValue !== 0
-        ? hint.skillData.gradeValue
-        : estimateBaseSkillRating(hint.rarity, hint.name);
-    const ratingPoints = Math.round(baseRating * multiplier);
+    const { ratingPoints, match } = estimateSkillRating({
+      rarity: hint.rarity,
+      name: hint.name,
+      skillData: hint.skillData,
+      aptitudes: params.aptitudes
+    });
     const ptsPerSp = spCost > 0 ? Math.round((ratingPoints / spCost) * 100) / 100 : 0;
     const sparkChancePct = ratingPoints <= 0 ? null : estimateSparkChance(hint.rarity, hint.name);
     const explorerPoint =

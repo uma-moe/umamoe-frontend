@@ -42,10 +42,10 @@
     type ParentPresetTargetStatus,
     type ParentSkillBuyCandidate
   } from '@/pages/companion/career/career-end-planner';
+  import { estimateRatingAfterBuys } from '@/pages/companion/career/career-end-rating';
   import {
     nextRankProgress,
-    type RawAptitudeValues,
-    type SpPlannerResult
+    type RawAptitudeValues
   } from '@/pages/companion/career/career-planner';
   import {
     computeLiveSparkReadiness,
@@ -113,7 +113,6 @@
 
   interface Props {
     career: LiveCareerViewModel;
-    plan: SpPlannerResult;
     ratingFloor: number;
     stats: readonly [number, number, number, number, number];
     rawAptitudes: RawAptitudeValues | null;
@@ -131,7 +130,6 @@
 
   let {
     career,
-    plan,
     ratingFloor,
     stats,
     rawAptitudes,
@@ -480,8 +478,6 @@
     })
   );
 
-  const projectedRankProgress = $derived(nextRankProgress(plan.ceilingScore));
-
   const isTeamTrials = $derived(aceMode !== 'cm');
 
   const aceRunningStyle = $derived<RunningStyle>(
@@ -703,22 +699,43 @@
   const aceResultStale = $derived(Boolean(aceBackendRun && aceBackendRun.key !== aceInputKey));
   const acePickBuild = $derived(aceTheorized?.builds[0] ?? null);
 
-  const acePickedSkillIds = $derived.by<Set<number>>(() => {
-    const ids = new Set<number>();
+  const acePickedOffers = $derived.by<PricedOffer[]>(() => {
     if (acePickBuild && aceBackendRun) {
-      for (const idx of acePickBuild.finalist.build.purchases) {
-        const offer = aceBackendRun.offers[idx];
-        if (offer) ids.add(offer.skillId);
-      }
-      return ids;
+      const { offers } = aceBackendRun;
+      return acePickBuild.finalist.build.purchases.flatMap((index) => offers[index] ?? []);
     }
-    if (aceSampleResult) {
-      for (const row of aceSampleResult.pickedSkills) {
-        ids.add(row.skillId);
-      }
-    }
-    return ids;
+
+    return (aceSampleResult?.pickedSkills ?? []).flatMap(
+      (row) => sampleOfferById.get(row.skillId) ?? []
+    );
   });
+  const acePickedSkillIds = $derived(new Set(acePickedOffers.map((offer) => offer.skillId)));
+
+  const plannedSkills = $derived.by(() => {
+    if (purpose === 'ace') {
+      return acePickedOffers.map(({ skillId, skill }) => ({
+        skillId,
+        name: skill.name,
+        rarity: skillRarityFromData(skill)
+      }));
+    }
+
+    const recommendedIds = new Set(
+      parentPlan.candidates.filter((c) => c.recommended).map((c) => c.skillId)
+    );
+    return skillHints.filter((hint) => recommendedIds.has(hint.skillId));
+  });
+
+  const ratingAfterBuys = $derived(
+    estimateRatingAfterBuys({
+      currentScore: ratingFloor,
+      learnedSkills,
+      plannedSkills,
+      skillsCatalog: aceSkillLookup,
+      aptitudes: rawAptitudes
+    })
+  );
+  const nextRank = $derived(ratingAfterBuys?.nextRank ?? nextRankProgress(ratingFloor));
 
   const aceRuledOut = $derived(
     aceBackendRun ? ruledOutSkills(aceBackendRun.result.inert, aceBackendRun.offers) : []
@@ -1355,17 +1372,26 @@
         />
       {/if}
       <h2 title={career.traineeName}>{career.traineeName}</h2>
-      <span
-        class="finish-rating"
-        title={projectedRankProgress.nextRankLabel
-          ? `${projectedRankProgress.pointsToNext.toLocaleString('en-US')} pts to ${projectedRankProgress.nextRankLabel}`
-          : undefined}
-      >
+      <span class="finish-rating">
         <RankBadge
           score={ratingFloor}
           size="sm"
         />
         <strong>{ratingFloor.toLocaleString('en-US')}</strong>
+        {#if ratingAfterBuys}
+          <span aria-hidden="true">→</span>
+          <span class="sr-only">to</span>
+          <span
+            class="finish-rating-after"
+            title="Estimated rank after the planned buys"
+          >
+            <RankBadge
+              score={ratingAfterBuys.score}
+              size="sm"
+            />
+            <strong>{ratingAfterBuys.score.toLocaleString('en-US')}</strong>
+          </span>
+        {/if}
       </span>
     </div>
 
@@ -1487,9 +1513,17 @@
             <strong class="is-good">{acePlannedSummary.gainText}</strong>
           </span>
         {/if}
-      {:else if projectedRankProgress.nextRankLabel}
-        <span class="plan-fact">
-          {projectedRankProgress.pointsToNext.toLocaleString('en-US')} to {projectedRankProgress.nextRankLabel}
+      {/if}
+
+      {#if nextRank.nextRankLabel}
+        <span
+          class="plan-fact"
+          data-testid="points-to-next-rank"
+          title={ratingAfterBuys
+            ? 'Rating points to the next rank after the planned buys'
+            : 'Rating points to the next rank'}
+        >
+          {nextRank.pointsToNext.toLocaleString('en-US')} to {nextRank.nextRankLabel}
         </span>
       {/if}
     </div>
