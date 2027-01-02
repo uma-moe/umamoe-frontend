@@ -1,4 +1,5 @@
 import { skillIcon } from '@/lib/game-assets/art-links';
+import { isUnbuyableSkill } from '@/lib/game-data/skills/skill-groups';
 import type { SkillData } from '@/lib/game-data/skills/skills';
 import { generationChancePct } from '@/lib/lineage/loop/loop-guide-data';
 import { normalizeLoopSkillName } from '@/lib/lineage/loop/loop-skills-data';
@@ -227,6 +228,10 @@ export function planParentSkillBuys(params: {
     ownedIds.add(sk.skillId);
     if (sk.skillId < 200000 || sk.skillId >= 300000) continue;
     const cat = skillsCatalog?.get(sk.skillId);
+    // A × skill is no rank of its group, so the ○ above it can still be bought.
+    if (cat && skillsCatalog ? isUnbuyableSkill(cat, skillsCatalog) : sk.name.endsWith('×')) {
+      continue;
+    }
     const { tier, isPlusVariant } = classifySkillSparkTier({
       skillId: sk.skillId,
       name: sk.name,
