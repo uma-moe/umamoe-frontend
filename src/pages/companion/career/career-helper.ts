@@ -1581,6 +1581,33 @@ function buildTurnLog(
   return logs.reverse();
 }
 
+// The top tree node carries the goddess character ID instead of a fragment spirit ID.
+function findResolvedWisdomColor(
+  slots: readonly Record<string, unknown>[]
+): GrandMastersColor | null {
+  for (const slot of slots) {
+    const spiritId = asInt(slot.spirit_id);
+    if (spiritId === 9040) return 'red';
+    if (spiritId === 9041) return 'blue';
+    if (spiritId === 9042) return 'yellow';
+  }
+
+  return null;
+}
+
+function memoryShowsSameTablet(
+  packetSlots: readonly Record<string, unknown>[],
+  memorySlots: readonly Record<string, unknown>[]
+): boolean {
+  // Packet slots count from 1, and plugin memory slots count from 0.
+  return Array.from({ length: 8 }, (_, index) => index).every((index) => {
+    const packetSlot = packetSlots.find((slot) => asInt(slot.spirit_num, -1) === index + 1);
+    const memorySlot = memorySlots.find((slot) => asInt(slot.spirit_num, -1) === index);
+    const packetSpiritId = asInt(packetSlot?.spirit_id);
+    return packetSpiritId > 0 && packetSpiritId === asInt(memorySlot?.spirit_id);
+  });
+}
+
 function deriveGrandMastersSpiritId(
   color: GrandMastersColor,
   slotHint?: number | string | null
@@ -1788,7 +1815,8 @@ const GM_GODDESS_NAME: Record<GrandMastersColor, string> = {
 };
 
 function evaluateGrandMastersSlots(
-  slotColors: readonly (GrandMastersColor | 'empty')[]
+  slotColors: readonly (GrandMastersColor | 'empty')[],
+  resolvedWisdomColor?: GrandMastersColor | null
 ): Pick<
   GrandMastersDuelState,
   | 'slot1'
@@ -1805,7 +1833,7 @@ function evaluateGrandMastersSlots(
   | 'summary'
   | 'goddessNotes'
 > {
-  return evaluateGmSlots(slotColors);
+  return evaluateGmSlots(slotColors, resolvedWisdomColor);
 }
 
 // Type 8 is the infirmary, which has no button in the training table.
@@ -1855,6 +1883,7 @@ function extractGrandMastersActionShards(
 
 export function computeGrandMastersDuel(params: {
   fragments: readonly GrandMastersFragmentSlot[];
+  resolvedWisdomColor?: GrandMastersColor | null;
   facilities?: readonly CareerFacilityColumn[];
   actionShards?: readonly GrandMastersActionShard[];
   turn: number;
@@ -1863,7 +1892,7 @@ export function computeGrandMastersDuel(params: {
   strategy?: GmStrategyPlan;
 }): GrandMastersDuelState {
   const baseColors = params.fragments.map((f) => f.color);
-  const current = evaluateGrandMastersSlots(baseColors);
+  const current = evaluateGrandMastersSlots(baseColors, params.resolvedWisdomColor);
 
   const nextRace = GM_RACES.find((r) => r.turn >= params.turn) ?? null;
 
@@ -2372,6 +2401,17 @@ function buildScenarioTracker(
     else if (overlay?.activeGoddessIds.has(9041)) activeEffectLabel = 'Godolphin Wisdom Active';
     else if (overlay?.activeGoddessIds.has(9042)) activeEffectLabel = 'Byerley Wisdom Active';
 
+    const activeGoddessColor = activeGoddessColorFromLabelOrIds({
+      activeGoddessIds: overlay?.activeGoddessIds,
+      activeEffectLabel
+    });
+    const canUseMemoryResult =
+      !hasPacketSpiritSlots || memoryShowsSameTablet(packetSpiritSlots, observedMemorySlots);
+    const resolvedWisdomColor =
+      findResolvedWisdomColor(packetSpiritSlots) ??
+      activeGoddessColor ??
+      (canUseMemoryResult ? findResolvedWisdomColor(observedMemorySlots) : null);
+
     const actionShards = extractGrandMastersActionShards(venusSet, origin, cachedVenus);
     const ancestorsPartner = (extras?.deckPartners ?? []).find((p) => isAncestorsDeckPartner(p));
     const ancestorsDatesDone = ancestorsPartner?.groupOutingSteps
@@ -2385,10 +2425,8 @@ function buildScenarioTracker(
       goddessLevels: { red, blue, yellow },
       fragments,
       readyToAbsorb,
-      activeGoddessColor: activeGoddessColorFromLabelOrIds({
-        activeGoddessIds: overlay?.activeGoddessIds,
-        activeEffectLabel
-      }),
+      resolvedWisdomColor,
+      activeGoddessColor,
       raceBonusPct: extras?.raceBonusPct ?? 0,
       hasAncestors: Boolean(ancestorsPartner),
       ancestorsDatesDone,
@@ -2397,6 +2435,7 @@ function buildScenarioTracker(
     });
     const duel = computeGrandMastersDuel({
       fragments,
+      resolvedWisdomColor,
       facilities: extras?.facilities,
       actionShards,
       turn: turnNumber,
@@ -2410,6 +2449,7 @@ function buildScenarioTracker(
       readyToAbsorb,
       unresolvedSlots: hasPacketSpiritSlots ? 0 : asInt(memState?.unresolved_slots),
       fragments,
+      resolvedWisdomColor,
       goddessLevels: { red, blue, yellow },
       goddessImages,
       activeEffectLabel,
@@ -3994,6 +4034,7 @@ export function buildLiveCareerViewModel(params: {
       goddessLevels: scenarioTracker.goddessLevels,
       fragments: scenarioTracker.fragments,
       readyToAbsorb: scenarioTracker.readyToAbsorb,
+      resolvedWisdomColor: scenarioTracker.resolvedWisdomColor,
       activeGoddessColor: activeGoddessColorFromLabelOrIds({
         activeGoddessIds: overlay?.activeGoddessIds,
         activeEffectLabel: scenarioTracker.activeEffectLabel

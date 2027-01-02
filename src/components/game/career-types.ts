@@ -328,7 +328,7 @@ export interface GrandMastersDuelState {
   layer3Images?: [string | undefined, string | undefined];
   apex: GrandMastersColor | 'tie' | 'empty';
   apexImage?: string;
-  status: 'open' | 'needs_slot5' | 'guaranteed' | 'leading' | 'coin_flip';
+  status: 'open' | 'needs_slot5' | 'guaranteed' | 'leading' | 'coin_flip' | 'resolved';
   winner: GrandMastersColor | null;
   slot1Count: number;
   slot5Count: number;
@@ -387,6 +387,7 @@ export type ScenarioTrackerData =
       readyToAbsorb: boolean;
       unresolvedSlots: number;
       fragments: GrandMastersFragmentSlot[];
+      resolvedWisdomColor?: GrandMastersColor | null;
       goddessLevels: { red: number; blue: number; yellow: number };
       goddessImages?: { red?: string; blue?: string; yellow?: string };
       activeEffectLabel: string | null;

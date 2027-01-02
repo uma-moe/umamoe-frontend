@@ -878,6 +878,7 @@ export function computeScenarioAdvisories(params: {
       goddessLevels: tracker.goddessLevels,
       fragments: tracker.fragments,
       readyToAbsorb: tracker.readyToAbsorb,
+      resolvedWisdomColor: tracker.resolvedWisdomColor,
       activeGoddessColor: activeGoddessColorFromLabelOrIds({
         activeEffectLabel: tracker.activeEffectLabel
       }),

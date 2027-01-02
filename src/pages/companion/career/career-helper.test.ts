@@ -854,6 +854,114 @@ describe('career-helper pure calculations', () => {
     }
   });
 
+  describe('Grand Masters 50/50 resolution', () => {
+    const tiedSpiritIds = [9, 1, 17, 9, 1, 1, 17, 9];
+    const tiedSlots = tiedSpiritIds.map((spirit_id, index) => ({
+      spirit_num: index + 1,
+      spirit_id
+    }));
+    const darleyTopNode = { spirit_num: 15, spirit_id: 9040 };
+
+    function memoryTurn(slots: typeof tiedSlots): LiveTrainingTurnPayload {
+      const observedSlots = slots.map((slot) => ({ ...slot, spirit_num: slot.spirit_num - 1 }));
+      return {
+        ...SAMPLE_CAREER_TURN,
+        turn: 9,
+        card_id: 100601,
+        scenario_id: 5,
+        energy: 90,
+        max_energy: 100,
+        mood: 5,
+        scenario: { id: 5, state: { type: 'grand_masters', observed_slots: observedSlots } }
+      };
+    }
+
+    function trackTiedTablet(params: {
+      topNode: boolean;
+      activeGoddessId?: number;
+      memorySlots?: typeof tiedSlots;
+    }) {
+      const model = buildLiveCareerViewModel({
+        turn: memoryTurn(params.memorySlots ?? tiedSlots),
+        packet: {
+          capture_id: 'gm-tie-t9',
+          turn: 9,
+          card_id: 100601,
+          scenario_id: 5,
+          fans: 1,
+          deck_ids: [],
+          kind: 'home',
+          career_static: {},
+          data: {
+            chara_info: { card_id: 100601, scenario_id: 5, turn: 9 },
+            venus_data_set: {
+              spirit_info_array: params.topNode ? [...tiedSlots, darleyTopNode] : tiedSlots,
+              venus_spirit_active_effect_info_array: params.activeGoddessId
+                ? [{ chara_id: params.activeGoddessId }]
+                : []
+            }
+          }
+        },
+        catalog: makeTestCatalog()
+      });
+      const tracker = model?.scenarioTracker;
+      assert(tracker?.kind === 'grand_masters');
+      return tracker;
+    }
+
+    it.each([
+      { name: 'active Wisdom', topNode: false, activeGoddessId: 9040 },
+      { name: 'top tree node', topNode: true }
+    ])('records red from the $name', ({ topNode, activeGoddessId }) => {
+      const tracker = trackTiedTablet({ topNode, activeGoddessId });
+
+      expect(tracker.resolvedWisdomColor).toBe('red');
+      expect(tracker.duel).toMatchObject({
+        status: 'resolved',
+        apex: 'red',
+        winner: 'red',
+        summary: 'Darley resolved (3-3)'
+      });
+      const advice = tracker.duel?.strategy?.advisories.map((item) => item.text).join(' ');
+      expect(advice).not.toMatch(/50\/50|coin flip|completes soon/);
+    });
+
+    it('keeps the 50/50 while the game has not resolved it', () => {
+      const tracker = trackTiedTablet({ topNode: false });
+
+      expect(tracker.resolvedWisdomColor).toBeNull();
+      expect(tracker.duel).toMatchObject({ status: 'coin_flip', apex: 'tie' });
+    });
+
+    it('uses the top node from plugin memory only for the same tablet', () => {
+      const otherTablet = tiedSlots.map((slot) => ({ ...slot, spirit_id: 17 }));
+
+      const sameTablet = trackTiedTablet({
+        topNode: false,
+        memorySlots: [...tiedSlots, darleyTopNode]
+      });
+      const staleTablet = trackTiedTablet({
+        topNode: false,
+        memorySlots: [...otherTablet, darleyTopNode]
+      });
+
+      expect(sameTablet.duel).toMatchObject({ status: 'resolved', apex: 'red' });
+      expect(staleTablet.duel).toMatchObject({ status: 'coin_flip', apex: 'tie' });
+    });
+
+    it('reads the resolved color from plugin memory without a packet', () => {
+      const model = buildLiveCareerViewModel({
+        turn: memoryTurn([...tiedSlots, darleyTopNode]),
+        packet: null,
+        catalog: makeTestCatalog()
+      });
+
+      const tracker = model?.scenarioTracker;
+      assert(tracker?.kind === 'grand_masters');
+      expect(tracker.duel).toMatchObject({ status: 'resolved', apex: 'red' });
+    });
+  });
+
   it('ignores non-deck scenario NPCs for useful bond, computes energyRatio, and prefers newer career.packet over stale training.turn', () => {
     const catalog = makeTestCatalog();
     const realTurn: LiveTrainingTurnPayload = {
