@@ -117,7 +117,7 @@
     stats: readonly [number, number, number, number, number];
     rawAptitudes: RawAptitudeValues | null;
     learnedSkills: CareerSkillBadgeData[];
-    skillHints: CareerSkillHintData[];
+    buyableSkills: CareerSkillHintData[];
     newlyBoughtSkillIds?: ReadonlySet<number> | null;
     skillsCatalog?: ReadonlyMap<number, SkillData>;
     winSaddleIds?: readonly number[];
@@ -134,7 +134,7 @@
     stats,
     rawAptitudes,
     learnedSkills,
-    skillHints,
+    buyableSkills,
     newlyBoughtSkillIds = null,
     skillsCatalog,
     winSaddleIds = [],
@@ -387,7 +387,7 @@
       spBudget: career.skillPoints,
       hasFastLearner,
       learnedSkills,
-      skillHints,
+      skillHints: buyableSkills,
       skillsCatalog,
       activePreset,
       lineageCounts: effectiveLineageCounts,
@@ -608,7 +608,7 @@
         map.set(id, data);
       }
     }
-    for (const hint of skillHints) {
+    for (const hint of buyableSkills) {
       if (!map.has(hint.skillId)) {
         map.set(hint.skillId, {
           skill_id: hint.skillId,
@@ -626,7 +626,7 @@
     buildAceSkillOffers({
       cardId: career.cardId,
       learnedSkillIds: learnedSkills.map((s) => s.skillId),
-      skillHints,
+      skillHints: buyableSkills,
       skillLookup: aceSkillLookup,
       released: releasedSkillIds,
       hasFastLearner,
@@ -723,7 +723,7 @@
     const recommendedIds = new Set(
       parentPlan.candidates.filter((c) => c.recommended).map((c) => c.skillId)
     );
-    return skillHints.filter((hint) => recommendedIds.has(hint.skillId));
+    return buyableSkills.filter((skill) => recommendedIds.has(skill.skillId));
   });
 
   const ratingAfterBuys = $derived(
@@ -852,7 +852,7 @@
   async function handleRunAceOptimizer(): Promise<void> {
     if (aceBusy) return;
     if (acePricedBundle.purchases.length === 0) {
-      aceError = 'No eligible hinted skills available to optimize.';
+      aceError = 'No skills available to optimize.';
       return;
     }
     if (acePricedBundle.lockedCost > career.skillPoints) {
@@ -1018,7 +1018,10 @@
 
   function hintPriceText(hintLevel: number, baseCost: number): string {
     const level = Math.max(0, Math.trunc(hintLevel));
-    const levelText = level >= 5 ? 'Max hint' : `Hint Lv.${level}`;
+    let levelText = `Hint Lv.${level}`;
+    if (level === 0) levelText = 'No hint';
+    else if (level >= 5) levelText = 'Max hint';
+
     const discount = discountPct(hintLevel);
     return discount > 0 ? `${levelText}, ${discount}% off ${baseCost} SP` : levelText;
   }
@@ -1155,7 +1158,8 @@
       <p class="formula-help">
         {price.name} costs
         <strong>{price.cost} SP</strong>
-        with hint level {price.hint}. Base price {price.base} SP.
+        {price.hint > 0 ? `with hint level ${price.hint}` : 'without a hint'}. Base price {price.base}
+        SP.
         {#if price.extra}{price.extra}{/if}
       </p>
     {/if}
@@ -1587,7 +1591,7 @@
       >
         <div class="pane-head">
           <div class="pane-head-left">
-            <h3>Buyable Hints ({visibleParentCandidates.length})</h3>
+            <h3>Buyable Skills ({visibleParentCandidates.length})</h3>
             {@render lockHelp()}
           </div>
           <div class="pane-actions">
@@ -1618,7 +1622,7 @@
           {#if visibleParentCandidates.length > 0}
             {@render parentBuyTable(visibleParentCandidates)}
           {:else}
-            <div class="empty-pane-msg">No unbought skill hints available.</div>
+            <div class="empty-pane-msg">No skills left to buy.</div>
           {/if}
         </div>
       </div>
@@ -1656,7 +1660,7 @@
               {/each}
             {:else}
               <div class="empty-pane-msg">
-                No {skillTier[effectiveSkillListTab]} skills hinted or bought yet.
+                No {skillTier[effectiveSkillListTab]} skills available or bought yet.
               </div>
             {/if}
 
@@ -1893,7 +1897,7 @@
             <div class="ace-status-strip">
               <strong>Planning optimal build...</strong>
               <span>
-                {acePricedBundle.purchases.length} hints within {career.skillPoints} SP
+                {acePricedBundle.purchases.length} skills within {career.skillPoints} SP
               </span>
             </div>
           {:else if aceError}

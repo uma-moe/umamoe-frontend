@@ -112,6 +112,7 @@ function idleResultPhaseEnvelope(
       card_id: run.cardId,
       scenario_id: 5,
       single_mode_chara_id: run.runId,
+      talent_level: 5,
       skill_points: 3709,
       stats: [1270, 744, 787, 552, 772],
       aptitudes: { distance: [2, 5, 7, 7], style: [1, 7, 7, 5], ground: [7, 1] },
@@ -1174,6 +1175,7 @@ describe('CompanionBridgeSession', () => {
       turnNumber: 78
     });
     expect(session.liveSkillShopOverlay).toMatchObject({
+      talent_level: 5,
       skill_points: 3709,
       aptitudes: { distance: [2, 5, 7, 7], style: [1, 7, 7, 5], ground: [7, 1] }
     });

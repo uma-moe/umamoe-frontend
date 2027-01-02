@@ -153,6 +153,7 @@ describe('in-game race reservations', () => {
       card_id: turn.card_id,
       scenario_id: turn.scenario_id,
       single_mode_chara_id: null,
+      talent_level: null,
       skill_points: null,
       stats: null,
       aptitudes: null,

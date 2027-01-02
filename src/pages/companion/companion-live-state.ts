@@ -346,6 +346,8 @@ export interface LiveCareerPhasePayload {
   scenario_id: number;
   // Null when the companion does not know the run yet or is too old to send it.
   single_mode_chara_id: number | null;
+  /** Null when the companion is too old to send it. */
+  talent_level: number | null;
   skill_points: number | null;
   stats: [number, number, number, number, number] | null;
   aptitudes: LiveAptitudesPayload | null;
@@ -357,6 +359,7 @@ export interface LiveSkillShopOverlay {
   turn: number;
   card_id: number;
   scenario_id: number;
+  talent_level?: number | null;
   skill_points: number | null;
   stats: [number, number, number, number, number] | null;
   aptitudes: LiveAptitudesPayload | null;
@@ -1533,6 +1536,7 @@ export function parseLiveCareerPhase(envelope: ClientEnvelope): LiveCareerPhaseP
     card_id: asInt(p.card_id),
     scenario_id: asInt(p.scenario_id, 1),
     single_mode_chara_id: parseRunId(p.single_mode_chara_id),
+    talent_level: readTraineeLevel(p.talent_level) ?? null,
     skill_points: asOptionalInt(p.skill_points),
     stats: parseOptionalFiveStats(p.stats),
     aptitudes: parseAptitudesField(p.aptitudes),

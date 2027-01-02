@@ -83,6 +83,7 @@ import { jpArtLink } from '@/lib/game-assets/art-trees';
 import type { CharacterData } from '@/lib/game-data/characters';
 import type { RaceProgramEntry } from '@/lib/game-data/racing/races';
 import { scenarioLabel } from '@/lib/game-data/scenarios';
+import type { PotentialSkills } from '@/lib/game-data/cards/potential-skills';
 import { resolveEncodedSkill, skillRarity, type SkillData } from '@/lib/game-data/skills/skills';
 import {
   supportCardDisplay,
@@ -110,6 +111,7 @@ import {
   type LiveTrainingTurnPayload
 } from '../companion-live-state';
 import type { TurnHistoryEntry } from '../companion-bridge.svelte';
+import { careerPotentialLevel, findUnhintedSkills } from './career-unhinted-skills';
 import { careerRaceReservations } from './live-race-reservations';
 import type { AnalyticsRollupEntry } from '../companion-repository';
 import {
@@ -135,6 +137,7 @@ export interface CareerGameCatalog {
   eventEffectsCache?: ReadonlyMap<number, ChoiceRewardOptionPayload[]>;
   skills: ReadonlyMap<number, SkillData>;
   skillsByGroup?: ReadonlyMap<string, number[]>;
+  potentialSkills?: PotentialSkills;
   racePrograms: ReadonlyMap<number, RaceProgramEntry>;
   g1SaddleGroups?: ReadonlyMap<number, number>;
   factors?: ReadonlyMap<number, MasterFactorEntry>;
@@ -237,6 +240,8 @@ export interface LiveCareerViewModel {
   nextInspirationTurnsUntil: number | null;
   learnedSkills: CareerSkillBadgeData[];
   skillHints: CareerSkillHintData[];
+  /** Skills of her card she can buy without a hint. Only the end-of-career screen plans them. */
+  unhintedSkills: CareerSkillHintData[];
   partnerHintPools: CareerPartnerHintPool[];
   eventSkillPool: CareerHintPoolSkill[];
   scheduledRaces: CareerScheduledRace[];
@@ -3457,6 +3462,17 @@ export function buildLiveCareerViewModel(params: {
     });
   }
 
+  const unhintedSkills = catalog.potentialSkills
+    ? findUnhintedSkills({
+        cardId,
+        potentialLevel: careerPotentialLevel({ packet, skillShop: activeShopOverlay }),
+        potentialSkills: catalog.potentialSkills,
+        learnedSkillIds: learnedSkills.map((skill) => skill.skillId),
+        skillHints,
+        skillsCatalog: catalog.skills
+      })
+    : [];
+
   const hintLevelBySkillId = new Map<number, number>();
   for (const h of skillHints) {
     hintLevelBySkillId.set(
@@ -4185,6 +4201,7 @@ export function buildLiveCareerViewModel(params: {
     nextInspirationTurnsUntil,
     learnedSkills,
     skillHints,
+    unhintedSkills,
     partnerHintPools,
     eventSkillPool,
     scheduledRaces,
@@ -4300,7 +4317,7 @@ export function buildCareerBuildCodePayload(
   const hintLevels: Record<string, number> = {};
   const chartSkills: string[] = [];
   const offers: Array<{ skillId: number; hint: number; locked?: boolean }> = [];
-  for (const hint of model.skillHints) {
+  for (const hint of [...model.skillHints, ...model.unhintedSkills]) {
     if (ownedIds.has(hint.skillId) || skippedIds?.has(hint.skillId)) continue;
     const key = String(hint.skillId);
     if (chartSkills.includes(key)) continue;

@@ -58,6 +58,10 @@
   import { copyText } from '@/lib/clipboard';
   import { CAREER_STAT_KEYS, type CareerStatKey } from '@/components/game/career-types';
   import { statIcon, supportCardHalf, umaPortrait } from '@/lib/game-assets/art-links';
+  import {
+    loadPotentialSkills,
+    type PotentialSkills
+  } from '@/lib/game-data/cards/potential-skills';
   import { loadCharacters, type CharacterData } from '@/lib/game-data/characters';
   import { factorOptions, loadFactors } from '@/lib/game-data/factors/factors';
   import {
@@ -305,6 +309,7 @@
   let remoteG1SaddleGroups = $state.raw<ReadonlyMap<number, number>>(new Map());
   const remoteFactors = $derived(remoteFactorsToMasterCatalog(factorOptions()));
   let remoteLoaded = $state(false);
+  let potentialSkills = $state.raw<PotentialSkills>();
   let benchmarks = $state.raw<AnalyticsRollupEntry[]>([]);
   let paceStatus = $state<'loading' | 'ready' | 'error'>('loading');
   let scenarioBenchmarks = $state.raw<ReadonlyMap<number, PaceScenario>>(new Map());
@@ -413,8 +418,9 @@
       loadSkills(),
       loadRaceProgramLookup(),
       loadG1SaddleGroups(),
+      loadPotentialSkills(),
       loadFactors()
-    ]).then(([charRes, suppRes, skillRes, raceRes, g1Res]) => {
+    ]).then(([charRes, suppRes, skillRes, raceRes, g1Res, potentialRes]) => {
       if (charRes.status === 'fulfilled') remoteCharacters = charRes.value;
       if (suppRes.status === 'fulfilled') {
         remoteSupportCards = new Map(suppRes.value.map((card) => [Number(card.id), card]));
@@ -422,6 +428,7 @@
       if (skillRes.status === 'fulfilled') remoteSkills = skillRes.value;
       if (raceRes.status === 'fulfilled') remoteRacePrograms = raceRes.value;
       if (g1Res.status === 'fulfilled') remoteG1SaddleGroups = g1Res.value;
+      if (potentialRes.status === 'fulfilled') potentialSkills = potentialRes.value;
     });
   }
 
@@ -625,6 +632,7 @@
     eventEffectsCache: session.eventEffectsCache,
     skills,
     skillsByGroup: localCatalog?.skillsByGroup,
+    potentialSkills,
     racePrograms: localCatalog?.racePrograms.size ? localCatalog.racePrograms : remoteRacePrograms,
     g1SaddleGroups: localCatalog?.g1SaddleGroups.size
       ? localCatalog.g1SaddleGroups
@@ -2474,7 +2482,7 @@
       stats={career.stats}
       rawAptitudes={career.rawAptitudes}
       learnedSkills={career.learnedSkills}
-      skillHints={career.skillHints}
+      buyableSkills={[...career.skillHints, ...career.unhintedSkills]}
       {newlyBoughtSkillIds}
       skillsCatalog={finishDemoCatalog.skills}
       winSaddleIds={endBuyWinSaddleIds}
