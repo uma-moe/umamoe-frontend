@@ -123,6 +123,21 @@
       "source": "moe"
     },
     {
+      "id": "setups",
+      "title": "Career Setups",
+      "description": "Build, sync, and share Uma Musume career setups, support decks, skill lists, spark targets, and race schedules across devices.",
+      "path": "/tools/setups",
+      "group": "tools",
+      "icon": "cards",
+      "status": "available",
+      "dataOwnership": "mixed",
+      "indexable": true,
+      "adSurface": "tools",
+      "width": "wide",
+      "navigation": "secondary",
+      "source": "moe"
+    },
+    {
       "id": "timeline",
       "title": "Timeline",
       "description": "Browse the estimated Uma Musume Global banner and event schedule. Track character and support card releases, story events and races, and plan carats.",

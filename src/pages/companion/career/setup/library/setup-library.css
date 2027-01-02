@@ -83,7 +83,7 @@ h3 {
 .group {
   padding: var(--space-2) var(--side);
   padding-inline-end: calc(
-    var(--side) + var(--action) + var(--space-3) + var(--space-1) + var(--start-width)
+    var(--side) + 2 * var(--action) + var(--space-3) + 2 * var(--space-1) + var(--start-width)
   );
   background: var(--bg-secondary);
   font-size: var(--font-xs);
@@ -470,7 +470,7 @@ header:has(.result-count) h2 {
   }
   .career .title {
     /* Clears the absolute action buttons, which widen with the text size. */
-    margin-right: calc(76px + 2 * var(--font-sm));
+    margin-right: calc(108px + 2 * var(--font-sm));
     gap: var(--space-1);
   }
   .career .subtitle,

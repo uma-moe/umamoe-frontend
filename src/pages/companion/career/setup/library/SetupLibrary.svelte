@@ -45,8 +45,10 @@
     onNew: (category: PresetItem['kind']) => void;
     onEdit: (item: LibraryItem) => void;
     onDuplicate: (item: SetupUmaRecord) => void;
-    onUse: (item: SetupUmaRecord) => void;
+    onUse?: (item: SetupUmaRecord) => void;
     onStart: (item: PresetItem) => void;
+    onShare?: (item: LibraryItem) => void;
+    onImport?: () => void;
     onDelete: (item: LibraryItem) => void;
   }
 
@@ -64,6 +66,8 @@
     onDuplicate,
     onUse,
     onStart,
+    onShare,
+    onImport,
     onDelete
   }: Props = $props();
 
@@ -260,6 +264,16 @@
           {filtered.length === 1 ? 'result' : 'results'}
         </span>
       </div>
+    {/if}
+    {#if onImport}
+      <Button
+        size="sm"
+        variant="secondary"
+        icon="download"
+        onclick={onImport}
+      >
+        Import
+      </Button>
     {/if}
     {#if category !== 'umas'}
       {@const kind = category}
@@ -464,30 +478,57 @@
           </button>
 
           <div class="actions">
+            {#if onShare}
+              <IconButton
+                size="sm"
+                icon="share"
+                label={'Share ' + name}
+                title={'Share ' + name}
+                onclick={() => onShare(item)}
+              />
+            {/if}
             {#if item.kind === 'umas'}
               {@const plan = item.record}
-              <IconButton
-                size="sm"
-                label={open ? 'Edit career' : 'Edit ' + name}
-                title="Edit career"
-                icon="edit"
-                onclick={() => onEdit(item)}
-              />
-              <IconButton
-                size="sm"
-                label={'Duplicate ' + name}
-                title="Duplicate career"
-                icon="copy"
-                onclick={() => onDuplicate(plan)}
-              />
-              <Button
-                size="sm"
-                variant={open ? 'primary' : 'secondary'}
-                ariaLabel={'Use ' + name}
-                onclick={() => onUse(plan)}
-              >
-                Use
-              </Button>
+              {#if onUse}
+                <IconButton
+                  size="sm"
+                  label={open ? 'Edit career' : 'Edit ' + name}
+                  title="Edit career"
+                  icon="edit"
+                  onclick={() => onEdit(item)}
+                />
+                <IconButton
+                  size="sm"
+                  label={'Duplicate ' + name}
+                  title="Duplicate career"
+                  icon="copy"
+                  onclick={() => onDuplicate(plan)}
+                />
+                <Button
+                  size="sm"
+                  variant={open ? 'primary' : 'secondary'}
+                  ariaLabel={'Use ' + name}
+                  onclick={() => onUse(plan)}
+                >
+                  Use
+                </Button>
+              {:else}
+                <IconButton
+                  size="sm"
+                  label={'Duplicate ' + name}
+                  title="Duplicate career"
+                  icon="copy"
+                  onclick={() => onDuplicate(plan)}
+                />
+                <Button
+                  size="sm"
+                  variant={open ? 'primary' : 'secondary'}
+                  ariaLabel={open ? 'Edit career' : 'Edit ' + name}
+                  onclick={() => onEdit(item)}
+                >
+                  Edit
+                </Button>
+              {/if}
             {:else}
               {@const preset = item}
               <IconButton

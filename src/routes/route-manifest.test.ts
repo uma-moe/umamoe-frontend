@@ -117,6 +117,7 @@ describe('Application route manifest', () => {
 
     expect(tools.children?.map((child) => child.href)).toEqual([
       '/tools/lineage-planner',
+      '/tools/setups',
       '/timeline?tab=carat-planner',
       '/tools/gacha-simulator',
       '/tools/statistics',
@@ -125,6 +126,7 @@ describe('Application route manifest', () => {
     ]);
     expect(tools.children?.map((child) => child.badge)).toEqual([
       undefined,
+      'New',
       'Updated',
       'New',
       undefined,

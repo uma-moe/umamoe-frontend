@@ -313,16 +313,53 @@ export function seedRecordFromDraft(
 
 export function createEmptyDeckSlots(existingDeck?: CareerPlanDeckSlotPayload[]): DraftDeckSlot[] {
   const source = existingDeck ?? [];
-  const slots: DraftDeckSlot[] = [];
-  for (let index = 0; index < 6; index += 1) {
-    const stored = source[index];
-    slots.push({
-      role: stored?.role ?? (index === 5 ? 'friend' : 'train'),
-      kind: stored?.kind ?? (index === 5 ? 'friend' : (SLOT_KIND_OPTIONS[index]?.value ?? 'speed')),
-      supportCardId: stored?.picks?.[0] ?? null,
-      substitutes: stored?.picks?.slice(1) ?? [],
-      why: stored?.why ?? null
-    });
+  const slots: DraftDeckSlot[] = Array.from({ length: 6 }, (_, index) => ({
+    role: index === 5 ? 'friend' : 'train',
+    kind: index === 5 ? 'friend' : (SLOT_KIND_OPTIONS[index]?.value ?? 'speed'),
+    supportCardId: null,
+    substitutes: [],
+    why: null
+  }));
+
+  if (source.length === 0) return slots;
+
+  // Preserve exact positions when all 6 slots are present; otherwise keep friend/borrow in slot 5.
+  if (source.length >= 6) {
+    for (let index = 0; index < 6; index += 1) {
+      const stored = source[index];
+      if (!stored) continue;
+      slots[index] = {
+        role: stored.role ?? (index === 5 ? 'friend' : 'train'),
+        kind:
+          stored.kind ?? (index === 5 ? 'friend' : (SLOT_KIND_OPTIONS[index]?.value ?? 'speed')),
+        supportCardId: stored.picks?.[0] ?? null,
+        substitutes: stored.picks?.slice(1) ?? [],
+        why: stored.why ?? null
+      };
+    }
+    return slots;
+  }
+
+  let nextTrainIndex = 0;
+  let friendPlaced = false;
+  for (const stored of source) {
+    const isFriend = stored.role === 'friend' && !friendPlaced;
+    const targetIndex = isFriend ? 5 : nextTrainIndex;
+    if (isFriend) {
+      friendPlaced = true;
+    } else {
+      if (targetIndex >= 6) break;
+      nextTrainIndex += 1;
+    }
+    slots[targetIndex] = {
+      role: stored.role ?? (targetIndex === 5 ? 'friend' : 'train'),
+      kind:
+        stored.kind ??
+        (targetIndex === 5 ? 'friend' : (SLOT_KIND_OPTIONS[targetIndex]?.value ?? 'speed')),
+      supportCardId: stored.picks?.[0] ?? null,
+      substitutes: stored.picks?.slice(1) ?? [],
+      why: stored.why ?? null
+    };
   }
   return slots;
 }

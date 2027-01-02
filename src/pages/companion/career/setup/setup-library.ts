@@ -22,6 +22,7 @@ import {
   type StoredSparkTargets
 } from '../career-sparks';
 import type { RaceScheduleRecord } from '../race-schedule-repository';
+import type { SupportDeckRecord } from '../support-deck-repository';
 import {
   createDummySparkPresetProvider,
   decodeSparkPresetCode,
@@ -129,6 +130,8 @@ export interface SetupDeckData {
 export interface SetupDeckRecord extends SetupDeckData {
   id: string;
   name: string;
+  region?: GameRegion;
+  remoteDeckId?: string | null;
   updatedAt: string;
 }
 
@@ -675,6 +678,55 @@ export function saveSetupLibrary(state: SetupLibraryState): void {
   } catch {
     return;
   }
+}
+
+export function mergeRemoteDecks(
+  localDecks: readonly SetupDeckRecord[],
+  remoteDecks: readonly SupportDeckRecord[],
+  region: GameRegion
+): SetupDeckRecord[] {
+  const byId = new Map<string, SetupDeckRecord>();
+  for (const item of localDecks) {
+    byId.set(item.id, item);
+  }
+  for (const remote of remoteDecks) {
+    const remoteRegion = remote.region ?? region;
+    const matchedById = [...byId.values()].find(
+      (item) => item.remoteDeckId === remote.deck_id || item.id === remote.deck_id
+    );
+    if (matchedById) {
+      // Keep newer local edits (e.g. offline edit or failed sync) while retaining remoteDeckId.
+      if (matchedById.updatedAt > remote.updated_at) {
+        byId.set(matchedById.id, {
+          ...matchedById,
+          region: matchedById.region ?? remoteRegion,
+          remoteDeckId: remote.deck_id
+        });
+        continue;
+      }
+      byId.set(matchedById.id, {
+        id: matchedById.id,
+        name: remote.name,
+        region: remoteRegion,
+        slots: createEmptyDeckSlots(remote.slots),
+        note: remote.note ?? '',
+        remoteDeckId: remote.deck_id,
+        updatedAt: remote.updated_at
+      });
+      continue;
+    }
+
+    byId.set(remote.deck_id, {
+      id: remote.deck_id,
+      name: remote.name,
+      region: remoteRegion,
+      slots: createEmptyDeckSlots(remote.slots),
+      note: remote.note ?? '',
+      remoteDeckId: remote.deck_id,
+      updatedAt: remote.updated_at
+    });
+  }
+  return [...byId.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export function mergeRemoteSchedules(

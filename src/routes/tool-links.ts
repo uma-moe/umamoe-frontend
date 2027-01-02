@@ -8,6 +8,14 @@ export const toolLinks = [
     description: 'Plan your inheritance tree'
   },
   {
+    id: 'setups',
+    href: '/tools/setups',
+    icon: 'cards' as const,
+    accent: 'primary',
+    title: 'Career Setups',
+    description: 'Manage and share setups and support decks'
+  },
+  {
     id: 'carat-planner',
     href: '/timeline?tab=carat-planner',
     icon: 'paid' as const,
